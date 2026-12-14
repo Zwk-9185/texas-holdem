@@ -281,7 +281,7 @@ export function SettingsSheet({
   const [serverOpen, setServerOpen] = useState(false);
   if (open && serverOpen) return <ServerSheet onClose={() => setServerOpen(false)} />;
   return (
-    <Sheet open={open} onClose={onClose} title={showProfile ? '设置' : '外观'}>
+    <Sheet open={open} wide onClose={onClose} title={showProfile ? '设置' : '外观'}>
       {showProfile && (
         <>
           <Field label="昵称" hint="联机时其他玩家看到的名字">
@@ -298,12 +298,12 @@ export function SettingsSheet({
         </>
       )}
       {isNative && (
-        <Field label="屏幕方向" hint="牌桌横屏：大厅和房间竖屏，进入牌桌后转成横屏">
+        <Field label="屏幕方向" hint="全应用优先横屏；可选择跟随手机方向">
           <Segmented<Orientation>
             value={s.orientation}
             onChange={(v) => settings.set({ orientation: v })}
             options={[
-              { value: 'table', label: '牌桌横屏' },
+              { value: 'table', label: '优先横屏' },
               { value: 'auto', label: '跟随手机' },
             ]}
           />

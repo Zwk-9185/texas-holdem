@@ -297,7 +297,17 @@ export default function SichuanBoard({ ctl }: { ctl: Ctl }) {
       <div
         key={t.id}
         className={`sc-handtile ${ting ? 'is-ting' : ''} ${coachTiles.has(t.id) ? 'is-coach' : ''} ${tileClass(t)}`}
-        onClick={() => onTile(t)}
+        onClick={(e) => { if (e.detail > 1) return; onTile(t); }}
+        onDoubleClick={(e) => {
+          e.preventDefault();
+          if (!L?.discard.length) return;
+          if (!L.discard.includes(t.id)) {
+            toast(hasQue && t.suit !== que ? '手上有缺门，先打缺门的牌' : '当前不能打出这张牌');
+            return;
+          }
+          act({ type: 'discard', tile: t.id });
+          setSel([]);
+        }}
       >
         <MahjongTile tile={t} selected={sel.includes(t.id)} que={t.suit === que} />
       </div>

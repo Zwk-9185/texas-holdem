@@ -46,10 +46,10 @@ export function setDark(on: boolean): void {
   void refreshBars();
 }
 
-/** 默认大厅和房间竖屏、牌桌横屏；选了跟随手机时由系统决定 */
+/** 全应用默认横屏；选了跟随手机时由系统决定 */
 function applyOrientation(): void {
   void Screen.setOrientation({
-    orientation: orientation === 'auto' ? 'auto' : immersive ? 'landscape' : 'portrait',
+    orientation: orientation === 'auto' ? 'auto' : 'landscape',
   });
 }
 

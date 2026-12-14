@@ -55,6 +55,7 @@ export function App() {
           <Gallery />
         </Suspense>
       )}
+      <div className="orientation-hint" role="status">横屏体验更佳 · 请旋转手机</div>
       <ToastHost />
     </>
   );

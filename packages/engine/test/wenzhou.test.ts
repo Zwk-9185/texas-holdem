@@ -3,6 +3,23 @@ import { isWenzhouHu, classifyWenzhou, wenzhou } from '../src/games/wenzhou';
 import { simulate } from '../src/core/table';
 
 describe('温州麻将胡牌判定', () => {
+  it('开局庄家自动摸牌，手牌按财神优先和牌面排序', () => {
+    const s=wenzhou.setup({players:[],options:wenzhou.defaultOptions,seed:123});
+    expect(s.hands[s.dealer]).toHaveLength(18);
+    expect(s.drawn).not.toBeNull();
+    expect(s.hands[s.dealer][0]).toBe(s.wild);
+    expect(s.hands[s.dealer].slice(1)).toEqual([...s.hands[s.dealer].slice(1)].sort((a,b)=>a-b));
+    expect(wenzhou.view(s,s.dealer).actions.some(a=>a.type==='draw')).toBe(false);
+  });
+  it('弃牌后先开放响应窗口，全过后自动给下家摸牌', () => {
+    const s=wenzhou.setup({players:[],options:{...wenzhou.defaultOptions,wallLeft:0},seed:44});
+    s.hands[0]=[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17];s.turn=0;s.drawn=17;
+    s.reaction={from:0,tile:8,kind:'discard',eligible:[1],passed:[]};s.phase='reaction';
+    s.hands[1]=[0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7];
+    const passed=wenzhou.apply(s,1,{type:'pass'});
+    expect(passed.phase).toBe('play');expect(passed.turn).toBe(1);expect(passed.drawn).not.toBeNull();expect(passed.hands[1]).toHaveLength(17);
+    expect(passed.hands[1]).toEqual([...passed.hands[1]].sort((a,b)=>Number(b===passed.wild)-Number(a===passed.wild)||a-b));
+  });
   it('识别基本型', () => expect(isWenzhouHu([0,1,2,3,4,5,9,10,11,18,19,20,21,22,23,27,27], 33)).toBe(true));
   it('财神可补顺子和将', () => expect(isWenzhouHu([0,1,3,4,5,6,7,8,9,10,11,18,19,20,27,27,33], 33)).toBe(true));
   it('三财神可胡', () => expect(isWenzhouHu([33,33,33,0,1,2,3,4,5,6,7,8,9,10,11,12,13], 33)).toBe(true));
@@ -32,7 +49,7 @@ describe('温州麻将胡牌判定', () => {
     expect(s.phase).toBe('roundOver');expect(s.handNo).toBe(2);expect(s.scores[0]).toBeGreaterThan(0);
     const firstScores=[...s.scores];
     for(let seat=0;seat<4;seat++)s=wenzhou.apply(s,seat,{type:'ready'});
-    expect(s.phase).toBe('play');expect(s.handNo).toBe(2);expect(s.scores).toEqual(firstScores);expect(s.hands[s.dealer]).toHaveLength(17);
+    expect(s.phase).toBe('play');expect(s.handNo).toBe(2);expect(s.scores).toEqual(firstScores);expect(s.hands[s.dealer]).toHaveLength(18);
     s.hands[s.dealer]=[0,1,2,3,4,5,9,10,11,18,19,20,21,22,23,27,27];s.turn=s.dealer;s.drawn=0;
     s=wenzhou.apply(s,s.dealer,{type:'hu'});
     expect(s.phase).toBe('matchOver');expect(wenzhou.isOver(s)).toBe(true);expect(wenzhou.activeSeats(s)).toEqual([]);

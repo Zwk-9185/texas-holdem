@@ -1,6 +1,8 @@
 import { useState } from 'react';
+import type { MouseEvent } from 'react';
 import type { mj as MJ } from '@park/engine';
 import { MahjongTile } from '../../components/MahjongTile';
+import { toast } from '../../components/ui';
 import type { GameController } from '../../lib/controller';
 import './wenzhou.css';
 
@@ -20,7 +22,7 @@ function Tile({ id, wild, small = false }: { id: number; wild?: number; small?: 
 }
 function actionName(a: Action) {
   if (a.type === 'ready') return '准备下一盘';
-  if (a.type === 'draw') return '摸牌';
+  if (a.type === 'draw') return '自动摸牌';
   if (a.type === 'hu') return '胡';
   if (a.type === 'pass') return '过';
   if (a.type === 'peng') return '碰';
@@ -59,9 +61,9 @@ export default function WenzhouBoard({ ctl }: { ctl: Ctl }) {
     </div>
     <div className="wz-ownmelds">{melds(me).map((m,i)=><div className="wz-meld" key={i}>{m.tiles.map((t,j)=><Tile key={j} id={t} wild={v.wild} small />)}<small>{m.type === 'an' ? '暗杠' : m.type === 'bu' ? '补杠' : m.type === 'ming' ? '明杠' : m.type === 'peng' ? '碰' : '吃'}</small></div>)}</div>
     <section className="wz-handarea"><div className="wz-handlabel">我的手牌 · {v.hand.length} 张{v.listening.length > 0 && <span>听牌：{v.listening.map(t => t >= 27 ? honor[t-27] : `${num[t%9]}${['万','筒','条'][Math.floor(t/9)]}`).join('、')}</span>}</div>
-      <div className="wz-hand">{v.hand.map((t,i)=>{const enabled=legalDiscard.has(t);return <button type="button" key={`${t}-${i}`} className={`wz-handtile ${selected===i?'is-selected':''} ${!enabled?'is-disabled':''}`} disabled={!enabled} aria-label={`打出${t>=27?honor[t-27]:`${num[t%9]}${['万','筒','条'][Math.floor(t/9)]}`}`} onClick={()=>{ if(selected===i) { ctl.act({type:'discard',tile:t}); setSelected(null); } else setSelected(i); }}><Tile id={t} wild={v.wild} /></button>})}</div>
+      <div className="wz-hand">{v.hand.map((t,i)=>{const enabled=legalDiscard.has(t);const discard=()=>{if(enabled){ctl.act({type:'discard',tile:t});setSelected(null);}else toast('当前不能打出这张牌');};return <button type="button" key={`${t}-${i}`} className={`wz-handtile ${selected===i?'is-selected':''} ${!enabled?'is-disabled':''}`} aria-label={`打出${t>=27?honor[t-27]:`${num[t%9]}${['万','筒','条'][Math.floor(t/9)]}`}`} onClick={(e: MouseEvent<HTMLButtonElement>)=>{ if(e.detail>1)return; if(!enabled){toast('当前不能打出这张牌');return;} if(selected===i) discard(); else setSelected(i); }} onDoubleClick={(e)=>{e.preventDefault();discard();}}><Tile id={t} wild={v.wild} /></button>})}</div>
     </section>
-    <footer className="wz-controls">{actions.map((a,i)=><button key={`${a.type}-${i}`} className={a.type==='hu'?'is-hu':a.type==='ready'?'is-ready':''} onClick={()=>ctl.act(a)}>{actionName(a)}</button>)}{ctl.mode==='online'&&<button className="is-away" onClick={()=>ctl.leave('away')}>暂离</button>}{!actions.length && !phaseEnded && <span className="wz-status">{v.turn===me ? (v.drawn===null?'等待摸牌':'选择可打出的牌') : `等待 ${ctl.players[v.turn]?.name ?? '玩家'} 行动`}</span>}</footer>
+    <footer className="wz-controls">{actions.map((a,i)=><button key={`${a.type}-${i}`} className={a.type==='hu'?'is-hu':a.type==='ready'?'is-ready':''} onClick={()=>ctl.act(a)}>{actionName(a)}</button>)}{ctl.mode==='online'&&<button className="is-away" onClick={()=>ctl.leave('away')}>暂离</button>}{!actions.length && !phaseEnded && <span className="wz-status">{v.turn===me ? '选择可打出的牌' : `等待 ${ctl.players[v.turn]?.name ?? '玩家'} 行动`}</span>}</footer>
     {phaseEnded && <div className="wz-result"><section><b>{v.phase==='matchOver'?'本场结束':'本盘结算'}</b><p>{v.result || '流局'}</p><ol>{[...v.scores].map((score,seat)=>({score,seat})).sort((a,b)=>b.score-a.score).map(({score,seat})=><li key={seat}>{ctl.players[seat]?.name ?? `玩家${seat+1}`}：{score} 分{seat===v.dealer?' · 庄家':''}</li>)}</ol></section></div>}
   </main>;
 }

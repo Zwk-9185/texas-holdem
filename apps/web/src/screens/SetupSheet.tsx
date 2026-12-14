@@ -98,6 +98,7 @@ export function SetupSheet({
   return (
     <Sheet
       open
+      wide
       onClose={onClose}
       title={def.meta.name}
       subtitle={mode === 'local' ? '单人练习 · 与电脑对局' : '联机房间 · 创建后邀请好友加入'}

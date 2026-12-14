@@ -1188,6 +1188,11 @@
     padding: 9px 0;
   }
 }
+@media (orientation: landscape) and (min-width: 600px) and (min-height: 501px) {
+  .sheet--wide { width: min(820px, 100%); }
+  .sheet--wide .sheet__body { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 28px; align-content: start; }
+  .sheet--wide .setup-note { grid-column: 1 / -1; }
+}
 /* 横屏时弹出键盘只剩一条：整个面板一起滚动，保证输入框看得见 */
 @media (max-height: 240px) and (min-width: 600px) {
   .sheet {

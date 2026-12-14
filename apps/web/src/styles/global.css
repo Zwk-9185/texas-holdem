@@ -28,6 +28,27 @@ body {
   overscroll-behavior: none;
 }
 
+.orientation-hint {
+  display: none;
+}
+@media (orientation: portrait) and (max-width: 700px) {
+  .orientation-hint {
+    display: block;
+    position: fixed;
+    z-index: 200;
+    top: max(6px, env(safe-area-inset-top));
+    left: 50%;
+    translate: -50% 0;
+    padding: 5px 12px;
+    border-radius: 99px;
+    color: #fff8e7;
+    background: rgba(18, 30, 26, .78);
+    font-size: 12px;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+}
+
 button,
 input,
 select {

@@ -338,3 +338,12 @@
     gap: 4px;
   }
 }
+
+@media (orientation: landscape) and (min-width: 700px) and (min-height: 501px) {
+  .room { display:grid; grid-template-columns:minmax(260px, 34%) minmax(0,1fr); grid-template-rows:auto 1fr auto; gap:12px 24px; max-width:1280px; height:100dvh; min-height:0; }
+  .room__top,.room__code,.room__foot { grid-column:1; }
+  .room__main { display:grid; grid-column:2; grid-row:1 / 4; grid-template-columns:minmax(0,1fr) minmax(260px,.8fr); gap:16px; min-height:0; overflow:auto; }
+  .room__seats { grid-template-columns:repeat(2,minmax(0,1fr)); align-content:start; }
+  .room__chatbox { height:min(40vh,360px); }
+  .room__options { grid-column:1 / -1; }
+}
