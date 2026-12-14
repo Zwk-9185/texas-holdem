@@ -311,7 +311,7 @@ export const MahjongTile = memo(function MahjongTile({
 }: MahjongTileProps) {
   const cls = [
     'mjtile',
-    faceDown || !tile ? 'mjtile--back' : '',
+    faceDown || (!tile && !honor) ? 'mjtile--back' : '',
     selected ? 'is-selected' : '',
     dim ? 'is-dim' : '',
     highlight ? 'is-highlight' : '',

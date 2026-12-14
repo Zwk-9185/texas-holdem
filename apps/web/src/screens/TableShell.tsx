@@ -188,6 +188,13 @@ export function TableShell({
   });
 
   const offline = ctl.mode === 'online' && net.status !== 'open';
+  const mahjong = ctl.def.meta.category === 'mahjong';
+  const mjView = (ctl.view ?? {}) as { scores?: number[]; round?: number; rounds?: number; history?: { wins: { seat: number }[] }[]; stats?: { wins: number[]; selfDraws: number[]; discardWins: number[] } };
+  const mjRows = mahjong && mjView.scores ? mjView.scores.map((score, seat) => {
+    const history = mjView.history ?? [];
+    const stats = mjView.stats;
+    return { seat, score, wins: stats?.wins[seat] ?? history.reduce((n, h) => n + h.wins.filter((w) => w.seat === seat).length, 0), self: stats?.selfDraws[seat] ?? history.reduce((n, h) => n + h.wins.filter((w) => w.seat === seat && (w as { selfDrawn?: boolean }).selfDrawn).length, 0), pao: stats?.discardWins[seat] ?? 0 };
+  }).sort((a, b) => b.score - a.score) : [];
   const emotes = ctl.mode === 'online' ? net.emotes.filter((e) => Date.now() - e.at < 3500) : [];
 
   return (
@@ -203,7 +210,7 @@ export function TableShell({
           </div>
         </div>
         <div className="table__top-right">
-          {ctl.leaderboard !== null && (
+          {(ctl.leaderboard !== null || mahjong) && (
             <IconButton label="排行榜" onClick={() => setLeaderboardOpen((x) => !x)} active={leaderboardOpen}>
               <Trophy size={19} />
             </IconButton>
@@ -275,17 +282,25 @@ export function TableShell({
         <div className="auto-banner"><span>你暂时离开了牌桌</span><Button onClick={() => ctl.returnFromAway()}>我回来了</Button></div>
       )}
 
-      {leaderboardOpen && ctl.leaderboard !== null && (
-        <Sheet open onClose={() => setLeaderboardOpen(false)} title="本场输赢榜">
+      {leaderboardOpen && (ctl.leaderboard !== null || mahjong) && (
+        <Sheet open onClose={() => setLeaderboardOpen(false)} title="本场累计排行榜">
+          {mahjong ? <>
+          <p>第 {mjView.round ?? 1}/{mjView.rounds ?? 1} 盘 · 按整圈累计输赢排序</p>
+          <div className="leaderboard">
+            <div className="leaderboard__row leaderboard__head"><span>名次</span><span>昵称</span><span>累计输赢</span><span>胡牌</span><span>自摸/点炮</span></div>
+            {mjRows.map((row, i) => <div className="leaderboard__row" key={row.seat}><span>{i + 1}</span><span>{ctl.players[row.seat]?.name}{ctl.players[row.seat]?.away ? ' · 暂离' : ''}</span><strong>{row.score > 0 ? '+' : ''}{row.score}</strong><span>{row.wins}</span><span>{row.self}/{row.pao}</span></div>)}
+          </div>
+          </> : <>
           <div className="leaderboard">
             <div className="leaderboard__row leaderboard__head"><span>名次</span><span>昵称</span><span>当前筹码</span><span>净输赢</span><span>手数</span></div>
-            {ctl.leaderboard.map((entry, i) => (
+            {(ctl.leaderboard ?? []).map((entry, i) => (
               <div className="leaderboard__row" key={entry.id}>
                 <span>{i + 1}</span><span>{entry.name}{entry.status === 'quit' ? ' · 已退出' : entry.status === 'away' ? ' · 暂离' : ''}</span><span>{entry.chips}</span>
                 <strong style={{ color: entry.net >= 0 ? '#28a745' : '#e5484d' }}>{entry.net > 0 ? '+' : ''}{entry.net}</strong><span>{entry.hands}</span>
               </div>
             ))}
           </div>
+          </>}
         </Sheet>
       )}
       {offline && (

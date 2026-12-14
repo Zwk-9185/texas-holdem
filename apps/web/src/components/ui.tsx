@@ -1,5 +1,5 @@
 import { X } from 'lucide-react';
-import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import type { ButtonHTMLAttributes, MouseEvent, ReactNode } from 'react';
 import { useEffect, useState } from 'react';
 import { useBackHandler } from '../lib/back';
 
@@ -54,6 +54,8 @@ export function Sheet({
   subtitle,
   children,
   footer,
+  onContentClick,
+  onBackdropClick,
   tone = 'paper',
   dismissible = true,
   wide,
@@ -64,6 +66,8 @@ export function Sheet({
   subtitle?: ReactNode;
   children?: ReactNode;
   footer?: ReactNode;
+  onContentClick?: (event: MouseEvent<HTMLDivElement>) => void;
+  onBackdropClick?: () => void;
   tone?: 'paper' | 'felt';
   dismissible?: boolean;
   wide?: boolean;
@@ -77,12 +81,18 @@ export function Sheet({
   useBackHandler(open && dismissible && !!onClose, () => onClose?.());
   if (!open) return null;
   return (
-    <div className={`sheet-backdrop tone-${tone}`} onClick={() => dismissible && onClose?.()}>
+    <div className={`sheet-backdrop tone-${tone}`} onClick={() => {
+      if (dismissible) onClose?.();
+      else onBackdropClick?.();
+    }}>
       <div
         className={`sheet ${wide ? 'sheet--wide' : ''}`}
         role="dialog"
         aria-modal="true"
-        onClick={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.stopPropagation();
+          onContentClick?.(e);
+        }}
       >
         {(title || (dismissible && onClose)) && (
           <header className="sheet__head">

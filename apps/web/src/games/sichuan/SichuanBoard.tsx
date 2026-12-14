@@ -707,6 +707,13 @@ function RoundResult({
     <Sheet
       open
       dismissible={false}
+      onBackdropClick={() => {
+        if (!matchOver && !spectator && !v.ready[me]) ctl.act({ type: 'ready' });
+      }}
+      onContentClick={(e) => {
+        if (matchOver || spectator || v.ready[me] || (e.target as HTMLElement).closest('button')) return;
+        ctl.act({ type: 'ready' });
+      }}
       wide
       footer={
         matchOver ? (
@@ -748,6 +755,7 @@ function RoundResult({
               <th>本盘</th>
               <th className="num">得分</th>
               <th className="num">{chipMode ? '筹码' : '总分'}</th>
+              {matchOver && <th>整圈统计</th>}
             </tr>
           </thead>
           <tbody>
@@ -756,7 +764,7 @@ function RoundResult({
                 <td>
                   <span className="result__who">
                     <Avatar name={ctl.players[s].name} avatar={ctl.players[s].avatar} size={26} />
-                    {ctl.players[s].name}
+                    {ctl.players[s].name}{ctl.players[s].away ? ' · 暂离' : ''}
                   </span>
                 </td>
                 <td className="sc-res-status">{status(s)}</td>
@@ -764,6 +772,7 @@ function RoundResult({
                   {signed(r.deltas[s])}
                 </td>
                 <td className="num">{v.scores[s]}</td>
+                {matchOver && <td>{v.history.reduce((n, h) => n + h.wins.filter((w) => w.seat === s).length, 0)} 胡 · {v.history.reduce((n, h) => n + h.wins.filter((w) => w.seat === s && w.selfDrawn).length, 0)} 自摸 · {v.history.reduce((n, h) => n + h.wins.filter((w) => w.from === s).length, 0)} 点炮</td>}
               </tr>
             ))}
           </tbody>

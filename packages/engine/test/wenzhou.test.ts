@@ -47,12 +47,15 @@ describe('温州麻将胡牌判定', () => {
     s.hands[0]=[0,1,2,3,4,5,9,10,11,18,19,20,21,22,23,27,27];s.turn=0;s.drawn=0;
     s=wenzhou.apply(s,0,{type:'hu'});
     expect(s.phase).toBe('roundOver');expect(s.handNo).toBe(2);expect(s.scores[0]).toBeGreaterThan(0);
+    expect(s.stats.wins[0]).toBe(1);expect(s.stats.selfDraws[0]).toBe(1);
+    expect(wenzhou.view(s,0).round).toBe(1);expect(wenzhou.view(s,0).rounds).toBe(2);
     const firstScores=[...s.scores];
     for(let seat=0;seat<4;seat++)s=wenzhou.apply(s,seat,{type:'ready'});
     expect(s.phase).toBe('play');expect(s.handNo).toBe(2);expect(s.scores).toEqual(firstScores);expect(s.hands[s.dealer]).toHaveLength(18);
     s.hands[s.dealer]=[0,1,2,3,4,5,9,10,11,18,19,20,21,22,23,27,27];s.turn=s.dealer;s.drawn=0;
     s=wenzhou.apply(s,s.dealer,{type:'hu'});
     expect(s.phase).toBe('matchOver');expect(wenzhou.isOver(s)).toBe(true);expect(wenzhou.activeSeats(s)).toEqual([]);
+    expect(s.stats.wins.reduce((a,b)=>a+b,0)).toBe(2);expect(s.stats.selfDraws.reduce((a,b)=>a+b,0)).toBe(2);
   });
   it('四个人机能自动准备并打完多盘对局', () => {
     const result=simulate(wenzhou,4,{...wenzhou.defaultOptions,rounds:2},37,5000);

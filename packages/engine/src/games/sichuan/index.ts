@@ -207,7 +207,7 @@ export interface ScState {
   scores: number[];
   ready: boolean[];
   result: ScRoundResult | null;
-  history: { round: number; deltas: number[]; wins: { seat: Seat; fan: number }[] }[];
+  history: { round: number; deltas: number[]; wins: { seat: Seat; fan: number; selfDrawn: boolean; from: Seat | null }[] }[];
   events: ScEvent[];
   eventSeq: number;
 }
@@ -741,7 +741,7 @@ function endRound(state: ScState, reason: 'win' | 'wall'): void {
   state.history.push({
     round: state.round,
     deltas,
-    wins: wins.map((w) => ({ seat: w.seat, fan: w.score.fanRaw })),
+    wins: wins.map((w) => ({ seat: w.seat, fan: w.score.fanRaw, selfDrawn: w.selfDrawn, from: w.from })),
   });
   state.ready = [false, false, false, false];
   const roundsDone = state.options.rounds > 0 && state.round >= state.options.rounds;

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { MouseEvent } from 'react';
 import type { mj as MJ } from '@park/engine';
 import { MahjongTile } from '../../components/MahjongTile';
-import { toast } from '../../components/ui';
+import { Button, toast } from '../../components/ui';
 import type { GameController } from '../../lib/controller';
 import './wenzhou.css';
 
@@ -64,6 +64,6 @@ export default function WenzhouBoard({ ctl }: { ctl: Ctl }) {
       <div className="wz-hand">{v.hand.map((t,i)=>{const enabled=legalDiscard.has(t);const discard=()=>{if(enabled){ctl.act({type:'discard',tile:t});setSelected(null);}else toast('当前不能打出这张牌');};return <button type="button" key={`${t}-${i}`} className={`wz-handtile ${selected===i?'is-selected':''} ${!enabled?'is-disabled':''}`} aria-label={`打出${t>=27?honor[t-27]:`${num[t%9]}${['萬','筒','條'][Math.floor(t/9)]}`}`} onClick={(e: MouseEvent<HTMLButtonElement>)=>{ if(e.detail>1)return; if(!enabled){toast('当前不能打出这张牌');return;} if(selected===i) discard(); else setSelected(i); }} onDoubleClick={(e)=>{e.preventDefault();discard();}}><Tile id={t} wild={v.wild} /></button>})}</div>
     </section>
     <footer className="wz-controls">{actions.map((a,i)=><button key={`${a.type}-${i}`} className={a.type==='hu'?'is-hu':a.type==='ready'?'is-ready':''} onClick={()=>ctl.act(a)}>{actionName(a)}</button>)}{ctl.mode==='online'&&<button className="is-away" onClick={()=>ctl.leave('away')}>暂离</button>}{!actions.length && !phaseEnded && <span className="wz-status">{v.turn===me ? '选择可打出的牌' : `等待 ${ctl.players[v.turn]?.name ?? '玩家'} 行动`}</span>}</footer>
-    {phaseEnded && <div className="wz-result"><section><b>{v.phase==='matchOver'?'本场结束':'本盘结算'}</b><p>{v.result || '流局'}</p><ol>{[...v.scores].map((score,seat)=>({score,seat})).sort((a,b)=>b.score-a.score).map(({score,seat})=><li key={seat}>{ctl.players[seat]?.name ?? `玩家${seat+1}`}：{score} 分{seat===v.dealer?' · 庄家':''}</li>)}</ol></section></div>}
+    {phaseEnded && <div className={`wz-result ${v.phase === 'roundOver' && v.actions.some(a => a.type === 'ready') ? 'is-ready' : ''}`} onClick={() => { const ready = v.actions.find(a => a.type === 'ready'); if (ready && v.phase !== 'matchOver') ctl.act(ready); }}><section><b>{v.phase==='matchOver'?'整圈结算清单':'本盘结算'}</b><p>{v.result || '流局'} · 第 {Math.min(v.round, v.rounds)}/{v.rounds} 盘</p><ol>{[...v.scores].map((score,seat)=>({score,seat})).sort((a,b)=>b.score-a.score).map(({score,seat})=><li key={seat}>{ctl.players[seat]?.name ?? `玩家${seat+1}`}{ctl.players[seat]?.away ? ' · 暂离' : ''}：{score > 0 ? '+' : ''}{score} 分 · 胡 {v.stats.wins[seat]} 次（自摸 {v.stats.selfDraws[seat]} / 点炮 {v.stats.discardWins[seat]}）{seat===v.dealer?' · 庄家':''}</li>)}</ol>{v.phase==='matchOver'&&<div className="wz-final-actions"><Button onClick={()=>ctl.leave()}>返回大厅</Button>{ctl.canRestart&&<Button variant="primary" onClick={()=>ctl.restart()}>再来一场</Button>}</div>}</section></div>}
   </main>;
 }
