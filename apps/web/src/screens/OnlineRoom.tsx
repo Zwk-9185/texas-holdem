@@ -30,7 +30,25 @@ export function OnlineRoom({ code }: { code: string }) {
   }, [creating, net.room]);
 
   const room = net.room && (creating || net.room.code === code) ? net.room : null;
+  const unsupportedRoom = room && !getGameUI(room.gameId);
+  useEffect(() => {
+    if (unsupportedRoom) {
+      online.send({ t: 'leave' });
+      navigate('/', true);
+    }
+  }, [unsupportedRoom]);
   const notFound = !room && net.error && /不存在/.test(net.error.message);
+
+  if (unsupportedRoom) {
+    return (
+      <div className="room-state">
+        此版本只支持德州扑克。
+        <Button variant="primary" onClick={() => navigate('/')}>
+          返回首页
+        </Button>
+      </div>
+    );
+  }
 
   if (!room) {
     return (

@@ -12,9 +12,11 @@ export type Route =
 function parse(hash: string): Route {
   const path = hash.replace(/^#/, '');
   const parts = path.split('/').filter(Boolean);
-  if (parts[0] === 'play' && parts[1]) return { name: 'play', gameId: parts[1] };
+  if (parts[0] === 'play' && parts[1]) {
+    return parts[1] === 'texas' ? { name: 'play', gameId: 'texas' } : { name: 'home' };
+  }
   if (parts[0] === 'room' && parts[1]) return { name: 'room', code: parts[1].toUpperCase() };
-  if (parts[0] === 'gallery' && import.meta.env.DEV) return { name: 'gallery' };
+  // The development gallery exposes boards for every game, so keep it out of this product.
   return { name: 'home' };
 }
 
@@ -40,6 +42,9 @@ export function useRoute(): Route {
 }
 
 export function navigate(path: string, replace = false): void {
+  const route = parse(path);
+  if (path.replace(/^#/, '').startsWith('/play/') && route.name !== 'play') path = '/';
+  if (path.replace(/^#/, '').startsWith('/gallery')) path = '/';
   const hash = path.startsWith('#') ? path : `#${path}`;
   if (replace) {
     history.replaceState(null, '', hash);

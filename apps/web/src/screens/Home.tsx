@@ -1,4 +1,4 @@
-import type { AnyGame, GameCategory } from '@park/engine';
+import type { AnyGame } from '@park/engine';
 import { getGame } from '@park/engine';
 import { normalizeRoomCode } from '@park/protocol';
 import { ArrowRight, Code2, Play, Server, Settings2, Users } from 'lucide-react';
@@ -24,14 +24,6 @@ import { SetupSheet } from './SetupSheet';
 import './home.css';
 
 const REPO_URL = 'https://github.com/solitern/DeskPark';
-
-const CATEGORIES: { id: GameCategory; title: string; note?: string }[] = [
-  { id: 'poker', title: '扑克' },
-  { id: 'mahjong', title: '麻将' },
-  { id: 'chess', title: '棋类' },
-  { id: 'board', title: '桌游' },
-  { id: 'casual', title: '更多玩法', note: 'custom' },
-];
 
 function GameArt({ ui }: { ui: GameUI }) {
   if (ui.Art) {
@@ -139,10 +131,9 @@ export function Home() {
     if (c.length === 4) withServer(() => navigate(`/room/${c}`));
   };
 
-  const groups = CATEGORIES.map((c) => ({
-    ...c,
-    games: GAME_UIS.filter((g) => getGame(g.id)?.meta.category === c.id),
-  })).filter((g) => g.games.length > 0);
+  const groups = [
+    { id: 'texas', title: '德州扑克', games: GAME_UIS.filter((g) => g.id === 'texas') },
+  ];
   const tile = (ui: GameUI) => (
     <GameTile
       key={ui.id}
@@ -162,8 +153,8 @@ export function Home() {
         <div className="brand">
           <PavilionMark size={34} className="brand__mark" />
           <span className="brand__text">
-            <strong>闲亭</strong>
-            <small>DESKPARK</small>
+            <strong>德州扑克</strong>
+            <small>朋友联机 · 虚拟筹码</small>
           </span>
         </div>
         <div className="home__me">
@@ -179,12 +170,12 @@ export function Home() {
 
       <section className="hero">
         <h1>
-          与朋友，或与电脑，
+          和朋友在线打牌，
           <br />
-          来一局。
+          也可单人人机。
         </h1>
         <p>
-          扑克、麻将与更多桌面游戏。
+          和朋友在线打牌 · 虚拟筹码。
           {isNative ? '单人不用联网，联机填好服务器地址就行。' : '打开网页即玩，无需下载。'}
         </p>
         <form
@@ -259,26 +250,14 @@ export function Home() {
       )}
 
       {groups.map((g) => (
-        <section className={`games-group ${g.note ? 'is-more' : ''}`} key={g.id}>
+        <section className="games-group" key={g.id}>
           <h2>{g.title}</h2>
-          <div className={`games ${g.note ? 'games--small' : ''}`}>{g.games.map(tile)}</div>
-          {g.note && (
-            <p className="more__note">
-              玩法以插件形式实现，新增一个小游戏只需实现规则接口与牌桌界面。
-              <a
-                href={`${REPO_URL}/blob/main/docs/ADDING_A_GAME.md`}
-                target="_blank"
-                rel="noreferrer"
-              >
-                了解如何自定义玩法
-              </a>
-            </p>
-          )}
+          <div className="games">{g.games.map(tile)}</div>
         </section>
       ))}
 
       <footer className="home__foot">
-        <span>闲亭 DeskPark · v{import.meta.env.VITE_APP_VERSION ?? '?'}</span>
+        <span>德州扑克 · v{import.meta.env.VITE_APP_VERSION ?? '?'}</span>
         <a href={REPO_URL} target="_blank" rel="noreferrer">
           <Code2 size={14} /> 源码
         </a>

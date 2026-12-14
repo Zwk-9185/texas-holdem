@@ -1,4 +1,3 @@
-import { hi } from '@park/engine';
 import type { ClientMessage, ServerMessage } from '@park/protocol';
 import { AVATARS, CHAT_MAX_LENGTH, PROTOCOL_VERSION } from '@park/protocol';
 import { mkdtempSync, writeFileSync } from 'node:fs';
@@ -91,7 +90,7 @@ describe('联机服务器', () => {
     await a.wait('welcome');
     await b.wait('welcome');
 
-    a.send({ t: 'create', gameId: 'doudizhu' });
+    a.send({ t: 'create', gameId: 'texas', seats: 3 });
     const created = await a.wait('room');
     expect(created.you.isHost).toBe(true);
     const code = created.room.code;
@@ -119,11 +118,12 @@ describe('联机服务器', () => {
     const gameB = await b.wait('game');
     expect(gameA.seat).toBe(0);
     expect(gameB.seat).toBe(1);
-    const viewA = gameA.view as { hand: unknown[] };
-    const viewB = gameB.view as { hand: { id: number }[] };
-    expect(viewA.hand).toHaveLength(17);
-    // 每个人只能看到自己的手牌
-    expect(JSON.stringify(viewA)).not.toContain(`"id":${viewB.hand[0].id},"suit"`);
+    const viewA = gameA.view as { players: { hole: unknown[] | null }[]; board: unknown[] };
+    const viewB = gameB.view as { players: { hole: unknown[] | null }[]; board: unknown[] };
+    expect(viewA.players[0].hole).toHaveLength(2);
+    expect(viewA.players[1].hole).toBeNull();
+    expect(viewB.players[1].hole).toHaveLength(2);
+    expect(viewB.players[0].hole).toBeNull();
 
     // 断线重连后恢复座位与视图
     b.close();
@@ -148,187 +148,33 @@ describe('联机服务器', () => {
     c.close();
   });
 
-  it('全电脑对手时对局会自动推进', async () => {
+  it('德州对局开局后下发公共牌与下注状态', async () => {
     const d = new TestClient();
     await d.opened;
     d.send({ t: 'hello', token: 'token-dddddddddddddddd', name: '丁', v: PROTOCOL_VERSION });
-    d.send({ t: 'create', gameId: 'highcard', seats: 2 });
-    await d.wait('room');
+    d.send({ t: 'create', gameId: 'texas', seats: 2 });
+    d.send({ t: 'bot', seat: 1, add: true });
+    await d.wait('room', (m) => m.room.seats[1].kind === 'bot');
     d.send({ t: 'start' });
     const first = await d.wait('game');
-    const view = first.view as { hand: { id: number }[] };
-    d.send({ t: 'act', action: { type: 'choose', card: view.hand[0].id } });
-    const later = await d.wait(
-      'game',
-      (m) => (m.view as { phase: string }).phase === 'reveal',
-      5000,
-    );
-    expect(later.version).toBeGreaterThan(first.version);
+    const view = first.view as { players: { hole: unknown[] | null }[]; phase: string; street: string };
+    expect(view.phase).toBe('betting');
+    expect(view.street).toBe('preflop');
+    expect(view.players[0].hole).toHaveLength(2);
+    expect(view.players[1].hole).toBeNull();
     d.close();
   });
 
-  it('魔法出包联机：看不到自己的石头，看得到别人的，可以施法', async () => {
-    const e = new TestClient();
-    await e.opened;
-    e.send({ t: 'hello', token: 'token-ssssssssssssssss', name: '戊', v: PROTOCOL_VERSION });
-    e.send({ t: 'create', gameId: 'spellstones', seats: 3 });
-    await e.wait('room');
-    e.send({ t: 'start' });
-    type V = {
-      turn: number | null;
-      phase: string;
-      players: { rack: unknown[] | null }[];
-      myRack: number[];
-    };
-    const mine = await e.wait('game', (m) => (m.view as V).turn === 0, 9000);
-    const view = mine.view as V;
-    expect(view.players[0].rack).toBeNull();
-    expect(view.myRack).toHaveLength(5);
-    expect(view.players[1].rack).toHaveLength(5);
-    e.send({ t: 'act', action: { type: 'cast', spell: 8 } });
-    const after = await e.wait('game', (m) => m.version > mine.version);
-    expect((after.view as { events: unknown[] }).events.length).toBeGreaterThan(0);
-    e.close();
-  }, 15000);
-
-  it('出牌记录：每步随 last.log 下发，中途加入时补发一段', async () => {
-    const h = new TestClient();
-    await h.opened;
-    h.send({ t: 'hello', token: 'token-logloglogloglog1', name: '庄', v: PROTOCOL_VERSION });
-    h.send({ t: 'create', gameId: 'sichuan', seats: 4 });
-    const created = await h.wait('room');
-    for (const seat of [1, 2, 3]) h.send({ t: 'bot', seat, add: true });
-    await h.wait('room', (m) => m.room.seats.every((s) => s.kind !== 'empty'));
-    h.send({ t: 'start' });
-    h.send({ t: 'auto', on: true });
-    const withDiscard = await h.wait(
-      'game',
-      (m) => !!m.last?.log?.some((l) => l.text.startsWith('打出')),
-      12000,
-    );
-    expect(withDiscard.log).toBeUndefined();
-    const line = withDiscard.last!.log!.find((l) => l.text.startsWith('打出'))!;
-    expect(line.seat).toBe(withDiscard.last!.seat);
-    expect(line.text).toMatch(/^打出 [一二三四五六七八九][万条筒]$/);
-
-    // 观战者中途加入：第一条对局消息带上已有的记录
-    const w = new TestClient();
-    await w.opened;
-    w.send({ t: 'hello', token: 'token-logloglogloglog2', name: '看', v: PROTOCOL_VERSION });
-    w.send({ t: 'join', code: created.room.code });
-    const first = await w.wait('game');
-    expect(first.log?.some((l) => l.text.startsWith('打出'))).toBe(true);
-    h.close();
-    w.close();
-  }, 20000);
-
-  it('UON 联机：只收到自己的手牌，可以摸牌', async () => {
-    const f = new TestClient();
-    await f.opened;
-    f.send({ t: 'hello', token: 'token-oooooooooooooooo', name: '己', v: PROTOCOL_VERSION });
-    f.send({ t: 'create', gameId: 'onecard', seats: 3 });
-    await f.wait('room');
-    f.send({ t: 'start' });
-    type V = { turn: number | null; hand: unknown[]; counts: number[]; window: unknown };
-    const mine = await f.wait(
-      'game',
-      (m) => (m.view as V).turn === 0 && !(m.view as V).window,
-      9000,
-    );
-    const view = mine.view as V;
-    expect(view.hand.length).toBe(view.counts[0]);
-    expect(JSON.stringify(view)).not.toContain('"hands"');
-    // 质疑结算后的公开事件里本来就带 guilty；这里只检查尚未结算的 pending 不泄露
-    expect(JSON.stringify((view as { pending?: unknown }).pending ?? null)).not.toContain('guilty');
-    f.send({ t: 'act', action: { type: 'draw' } });
-    const after = await f.wait('game', (m) => m.version > mine.version);
-    expect((after.view as V).hand.length).toBeGreaterThanOrEqual(view.hand.length);
-    f.close();
-  }, 15000);
-
-  it('卡旦岛联机：只看得到自己的手牌与发展卡，可以开局摆放', async () => {
-    const g = new TestClient();
-    await g.opened;
-    g.send({ t: 'hello', token: 'token-hhhhhhhhhhhhhhhh', name: '庚', v: PROTOCOL_VERSION });
-    g.send({ t: 'create', gameId: 'hexisle', seats: 3 });
-    await g.wait('room');
-    g.send({ t: 'start' });
-    type P = { hand: unknown; devs: unknown; cards: number };
-    type V = { turn: number; phase: string; setupVertex: number | null; players: P[] };
-    const mine = await g.wait(
-      'game',
-      (m) => (m.view as V).turn === 0 && (m.view as V).phase === 'setup',
-      15000,
-    );
-    const view = mine.view as V;
-    expect(view.players[0].hand).not.toBeNull();
-    expect(view.players[1].hand).toBeNull();
-    expect(view.players[1].devs).toBeNull();
-    expect(JSON.stringify(view)).not.toContain('devDeck');
-    // 用规则引擎找一个满足距离规则的路口（先手是随机的，电脑可能已经放过村庄）
-    const at = hi.settlementSpots(
-      mine.view as unknown as Parameters<typeof hi.settlementSpots>[0],
-      0,
-      true,
-    )[0];
-    g.send({ t: 'act', action: { type: 'settle', at } });
-    const after = await g.wait('game', (m) => m.version > mine.version);
-    expect((after.view as V).setupVertex).toBe(at);
-    g.close();
-  }, 25000);
-
-  it('宝石商会联机：盲抽预留的牌别人看不到，可以拿宝石', async () => {
-    const h = new TestClient();
-    await h.opened;
-    h.send({ t: 'hello', token: 'token-gggggggggggggggg', name: '辛', v: PROTOCOL_VERSION });
-    h.send({ t: 'create', gameId: 'gemguild', seats: 2 });
-    await h.wait('room');
-    h.send({ t: 'start' });
-    type V = {
-      turn: number;
-      phase: string;
-      players: { reserved: unknown[] }[];
-      bank: Record<string, number>;
-    };
-    const mine = await h.wait(
-      'game',
-      (m) => (m.view as V).turn === 0 && (m.view as V).phase === 'play',
-      15000,
-    );
-    expect(JSON.stringify(mine.view)).not.toContain('decks');
-    h.send({ t: 'act', action: { type: 'reserve', level: 3 } });
-    const after = await h.wait('game', (m) => m.version > mine.version);
-    const me = (after.view as V).players[0].reserved;
-    expect(me).toHaveLength(1);
-    expect(me[0]).not.toBeNull();
-    h.close();
-  }, 25000);
-
-  it('棋类联机：国际象棋与中国象棋都能开局走子，每步时限更长', async () => {
-    for (const [gameId, from, to] of [
-      ['chess', 12, 28],
-      ['xiangqi', 25, 22],
-    ] as const) {
-      const c = new TestClient();
-      await c.opened;
-      c.send({
-        t: 'hello',
-        token: `token-${gameId}-aaaaaaaaaaaa`,
-        name: '棋手',
-        v: PROTOCOL_VERSION,
-      });
-      c.send({ t: 'create', gameId, seats: 2 });
-      await c.wait('room');
-      c.send({ t: 'start' });
-      type V = { turn: number; legal: { from: number; to: number }[] };
-      const first = await c.wait('game', (m) => (m.view as V).turn === 0, 9000);
-      expect((first.view as V).legal.some((m) => m.from === from && m.to === to)).toBe(true);
-      c.send({ t: 'act', action: { type: 'move', from, to } });
-      const after = await c.wait('game', (m) => m.version > first.version);
-      expect((after.view as { moves: unknown[] }).moves.length).toBeGreaterThan(0);
-      c.close();
-    }
-  }, 30000);
+  it('拒绝非德州游戏建房', async () => {
+    const c = new TestClient();
+    await c.opened;
+    c.send({ t: 'hello', token: 'token-unsupported-aaaa', name: '戊', v: PROTOCOL_VERSION });
+    await c.wait('welcome');
+    c.send({ t: 'create', gameId: 'doudizhu' });
+    const err = await c.wait('error');
+    expect(err.message).toBe('此版本只支持德州扑克');
+    c.close();
+  });
 
   it('房间聊天：广播、系统消息、历史记录、文本清理与限流', async () => {
     const a = new TestClient();
@@ -342,7 +188,7 @@ describe('联机服务器', () => {
       v: PROTOCOL_VERSION,
     });
     b.send({ t: 'hello', token: 'token-chat-bbbbbbbbbbbb', name: '阿乙', v: PROTOCOL_VERSION });
-    a.send({ t: 'create', gameId: 'guandan' });
+    a.send({ t: 'create', gameId: 'texas', seats: 2 });
     const { room } = await a.wait('room');
     await a.wait('chatHistory', (m) => m.messages.length === 0);
     b.send({ t: 'join', code: room.code });
@@ -413,7 +259,7 @@ describe('安全加固', () => {
     for (let i = 0; i < 9; i++) x.send({ t: 'join', code: `Q${i}ZZ` });
     expect(await x.wait('error', (m) => m.message.includes('太频繁'))).toBeTruthy();
 
-    x.send({ t: 'create', gameId: 'highcard', seats: 2 });
+    x.send({ t: 'create', gameId: 'texas', seats: 2 });
     const room = (await x.wait('room')).room;
     const y = new TestClient();
     await y.opened;
@@ -429,7 +275,7 @@ describe('安全加固', () => {
     const g = await x.wait('game', (m) => m.view !== null);
     x.send({
       t: 'act',
-      action: { type: 'bogus', card: (g.view as { hand: { id: number }[] }).hand[0].id },
+      action: { type: 'bogus' },
     });
     expect(await x.wait('error', (m) => m.message.includes('未知操作'))).toBeTruthy();
     x.send({ t: 'act', action: 'not-an-object' as never });
@@ -442,7 +288,7 @@ describe('安全加固', () => {
     const x = new TestClient();
     await x.opened;
     x.send({ t: 'hello', token: 'token-swap-aaaaaaaaaa', name: '甲', v: PROTOCOL_VERSION });
-    x.send({ t: 'create', gameId: 'doudizhu' });
+    x.send({ t: 'create', gameId: 'texas', seats: 2 });
     const room = (await x.wait('room')).room;
     const y = new TestClient();
     await y.opened;

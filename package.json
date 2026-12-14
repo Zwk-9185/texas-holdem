@@ -2,7 +2,7 @@
   "name": "desk-park",
   "version": "0.3.0",
   "private": true,
-  "description": "闲亭 DeskPark — 简洁优雅的网页桌游平台：扑克、麻将与更多桌面游戏，支持单人与多人联机，可扩展自定义玩法。",
+  "description": "德州扑克：和朋友在线打牌，使用虚拟筹码，支持单人人机与多人联机。",
   "license": "MIT",
   "type": "module",
   "workspaces": [

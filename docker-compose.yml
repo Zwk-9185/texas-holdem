@@ -1,7 +1,6 @@
 # 闲亭 DeskPark —— Docker Compose 部署
 #
-#   使用预构建镜像： docker compose pull && docker compose up -d
-#   在本机构建镜像： docker compose up -d --build
+#   在本机构建德州扑克镜像： docker compose up -d --build
 #   启用 HTTPS：     docker compose -f docker-compose.yml -f deploy/docker-compose.https.yml up -d
 #
 # 可配置项见 .env.example（复制为 .env 后修改）。
@@ -10,7 +9,7 @@ name: deskpark
 
 services:
   deskpark:
-    image: ${DESKPARK_IMAGE:-ghcr.io/solitern/deskpark:latest}
+    image: ${DESKPARK_IMAGE:-texas-holdem:latest}
     build:
       context: .
       args:

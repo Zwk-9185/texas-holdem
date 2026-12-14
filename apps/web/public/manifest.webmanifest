@@ -1,7 +1,7 @@
 {
-  "name": "闲亭 DeskPark",
-  "short_name": "闲亭",
-  "description": "简洁优雅的桌游：扑克、麻将与更多",
+  "name": "德州扑克",
+  "short_name": "德州扑克",
+  "description": "和朋友在线打牌 · 虚拟筹码",
   "start_url": "./",
   "display": "standalone",
   "orientation": "any",
