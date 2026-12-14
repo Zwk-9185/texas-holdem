@@ -13,6 +13,8 @@ export interface TableSeat {
   auto?: boolean;
   /** 联机时玩家是否在线，离线视同托管 */
   connected?: boolean;
+  /** 开局前已暂离，setup 时不应参与发牌和盲注 */
+  away?: boolean;
   /** 由外部（例如大模型）接管决策的电脑玩家 */
   ai?: boolean;
 }
@@ -102,7 +104,7 @@ export class Table<G extends AnyGame = AnyGame> {
     this.state =
       (config.initialState as ReturnType<G['setup']>) ??
       def.setup({
-        players: seats.map((s) => ({ name: s.name, isBot: s.isBot })),
+        players: seats.map((s) => ({ name: s.name, isBot: s.isBot, away: s.away })),
         options,
         seed,
       });
@@ -244,6 +246,23 @@ export class Table<G extends AnyGame = AnyGame> {
     if (!s) return;
     Object.assign(s, patch);
     this.clearSeatTimer(seat);
+    this.schedule(null);
+    this.emit();
+  }
+
+  /** 玩家主动离桌，由玩法决定如何处理当前局面。 */
+  leaveSeat(seat: Seat, mode: 'away' | 'quit' = 'quit'): void {
+    if (!this.def.leaveSeat || this.disposed) return;
+    this.state = this.def.leaveSeat(this.state, seat, mode);
+    this.version++;
+    this.schedule(null);
+    this.emit();
+  }
+
+  returnSeat(seat: Seat): void {
+    if (!this.def.returnSeat || this.disposed) return;
+    this.state = this.def.returnSeat(this.state, seat);
+    this.version++;
     this.schedule(null);
     this.emit();
   }

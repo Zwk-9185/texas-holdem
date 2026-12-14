@@ -9,6 +9,7 @@ export const SYSTEM_SEAT: Seat = -1;
 export interface PlayerSlot {
   name: string;
   isBot: boolean;
+  away?: boolean;
 }
 
 /** 游戏设置项的描述，前端会据此自动生成设置表单。 */
@@ -76,6 +77,9 @@ export interface GameDefinition<S = any, A = any, V = any, O = any> {
   /** 校验动作，合法返回 null，否则返回给玩家看的错误提示。 */
   validate(state: S, seat: Seat, action: A): string | null;
   apply(state: S, seat: Seat, action: A): S;
+  /** 主动离桌时清理该座位；玩法可保留当前手的全下资格。 */
+  leaveSeat?(state: S, seat: Seat, mode?: 'away' | 'quit'): S;
+  returnSeat?(state: S, seat: Seat): S;
   view(state: S, seat: Seat | null): V;
   isOver(state: S): boolean;
   bot(view: V, seat: Seat, rng: Rng): A;

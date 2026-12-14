@@ -165,6 +165,87 @@ describe('联机服务器', () => {
     d.close();
   });
 
+  it('对局中主动离开后座位空置且本手正常结算', async () => {
+    const a = new TestClient();
+    const b = new TestClient();
+    await Promise.all([a.opened, b.opened]);
+    a.send({ t: 'hello', token: 'token-leave-player-a', name: '离开甲', v: PROTOCOL_VERSION });
+    b.send({ t: 'hello', token: 'token-leave-player-b', name: '留下乙', v: PROTOCOL_VERSION });
+    a.send({ t: 'create', gameId: 'texas', seats: 2 });
+    const created = await a.wait('room');
+    b.send({ t: 'join', code: created.room.code });
+    const joined = await b.wait('room', (m) => m.you.seat === 1);
+    a.send({ t: 'start' });
+    await a.wait('game');
+    await b.wait('game');
+    b.send({ t: 'leave' });
+    const room = await a.wait('room', (m) => m.room.seats[1].kind === 'empty');
+    expect(room.room.seats[1].kind).toBe('empty');
+    expect(room.room.seats.some((seat) => seat.name?.includes('(电脑)'))).toBe(false);
+    const ended = await a.wait(
+      'game',
+      (m) => (m.view as { phase: string }).phase === 'gameOver',
+    );
+    const view = ended.view as { players: { stack: number; bet: number }[]; totalPot: number };
+    expect(view.players.reduce((sum, p) => sum + p.stack, 0) + view.totalPot).toBe(4000);
+    expect(joined.you.seat).toBe(1);
+    a.close();
+    b.close();
+  });
+
+  it('重新开局时保留暂离座位且不发牌，回来后开始第一手', async () => {
+    const host = new TestClient();
+    const guest = new TestClient();
+    await Promise.all([host.opened, guest.opened]);
+    host.send({ t: 'hello', token: 'token-restart-away-host', name: '先房主', v: PROTOCOL_VERSION });
+    guest.send({ t: 'hello', token: 'token-restart-away-guest', name: '新房主', v: PROTOCOL_VERSION });
+    host.send({ t: 'create', gameId: 'texas', seats: 2 });
+    const created = await host.wait('room');
+    guest.send({ t: 'join', code: created.room.code });
+    await guest.wait('room', (m) => m.you.seat === 1);
+    host.send({ t: 'start' });
+    await host.wait('game', (m) => (m.view as { phase: string }).phase === 'betting');
+
+    host.send({ t: 'leave', mode: 'quit' });
+    await host.wait('left');
+    const hostChanged = await guest.wait('room', (m) => m.you.isHost && m.room.seats[0].kind === 'empty');
+    guest.send({ t: 'leave', mode: 'away' });
+    await guest.wait('room', (m) => m.room.seats[1].away === true);
+    guest.send({ t: 'start' });
+    const waiting = await guest.wait('game', (m) => (m.view as { phase: string }).phase === 'handOver');
+    const view = waiting.view as { handNo: number; players: { hole: unknown[] | null; bet: number }[] };
+    expect(view.handNo).toBe(0);
+    expect(view.players[1].hole).toHaveLength(0);
+    expect(view.players[1].bet).toBe(0);
+    const room = await guest.wait('room', (m) => m.room.status === 'playing' && !!m.room.seats[1].away);
+    const awayEntry = room.room.leaderboard.find((entry) => entry.name === '新房主');
+    expect(awayEntry?.status).toBe('away');
+    expect(awayEntry?.hands).toBe(1);
+    expect(hostChanged.you.isHost).toBe(true);
+
+    guest.send({ t: 'return' });
+    const begun = await guest.wait(
+      'game',
+      (m) =>
+        m.matchNo === room.room.matchNo &&
+        (m.view as { phase: string; handNo: number }).phase === 'betting' &&
+        (m.view as { handNo: number }).handNo === 1,
+    );
+    expect((begun.view as { players: { hole: unknown[] | null }[] }).players[1].hole).toHaveLength(2);
+    const returnedRoom = await guest.wait(
+      'room',
+      (m) =>
+        m.room.status === 'playing' &&
+        m.room.matchNo === begun.matchNo &&
+        !m.room.seats[1].away &&
+        m.room.leaderboard.find((entry) => entry.name === '新房主')?.hands === 2,
+    );
+    const returnedEntry = returnedRoom.room.leaderboard.find((entry) => entry.name === '新房主');
+    expect(returnedEntry?.hands).toBe(2);
+    host.close();
+    guest.close();
+  });
+
   it('拒绝非德州游戏建房', async () => {
     const c = new TestClient();
     await c.opened;
@@ -233,6 +314,55 @@ describe('联机服务器', () => {
     c.close();
     b.close();
   });
+  it('暂离保留座位，回来恢复，完全退出后榜单保留', async () => {
+    const a = new TestClient();
+    const b = new TestClient();
+    await Promise.all([a.opened, b.opened]);
+    a.send({ t: 'hello', token: 'token-away-aaaaaaaaaa', name: '离开者', v: PROTOCOL_VERSION });
+    b.send({ t: 'hello', token: 'token-away-bbbbbbbbbb', name: '留下者', v: PROTOCOL_VERSION });
+    a.send({ t: 'create', gameId: 'texas', seats: 2 });
+    const { room } = await a.wait('room');
+    b.send({ t: 'join', code: room.code });
+    await b.wait('room', (m) => m.you.seat === 1);
+    a.send({ t: 'start' });
+    const started = await a.wait('room', (m) => m.room.status === 'playing');
+    expect(started.room.leaderboard.reduce((sum, x) => sum + x.net, 0)).toBe(0);
+
+    let ga = await a.wait('game', (m) => (m.view as { phase?: string }).phase === 'betting');
+    let gb = await b.wait('game', (m) => (m.view as { phase?: string }).phase === 'betting');
+    for (let i = 0; i < 40; i++) {
+      const va = ga.view as { phase: string; turn: number; me: { canCheck: boolean } | null };
+      if (va.phase !== 'betting') break;
+      const actor = va.turn === ga.seat ? a : b;
+      const actorGame = va.turn === ga.seat ? ga : gb;
+      const actorView = actorGame.view as { me: { canCheck: boolean } | null };
+      const version = ga.version;
+      actor.send({ t: 'act', action: { type: actorView.me?.canCheck ? 'check' : 'call' } });
+      [ga, gb] = await Promise.all([
+        a.wait('game', (m) => m.version > version),
+        b.wait('game', (m) => m.version > version),
+      ]);
+    }
+    expect((ga.view as { phase: string }).phase).not.toBe('betting');
+    const settled = a.inbox.filter((m) => m.t === 'room').at(-1) as Extract<ServerMessage, { t: 'room' }>;
+    expect(settled.room.leaderboard.reduce((sum, x) => sum + x.net, 0)).toBe(0);
+    expect(settled.room.leaderboard.map((x) => x.net)).toEqual(
+      [...settled.room.leaderboard].map((x) => x.net).sort((x, y) => y - x),
+    );
+
+    a.send({ t: 'leave', mode: 'away' });
+    const away = await b.wait('room', (m) => m.room.seats[0].away === true);
+    expect(away.room.leaderboard.find((x) => x.name === '离开者')?.status).toBe('away');
+    a.send({ t: 'return' });
+    const returned = await b.wait('room', (m) => m.room.seats[0].away === false);
+    expect(returned.room.seats[0].kind).toBe('human');
+
+    a.send({ t: 'leave', mode: 'quit' });
+    const quit = await b.wait('room', (m) => m.room.seats[0].kind === 'empty');
+    expect(quit.room.leaderboard.find((x) => x.name === '离开者')?.status).toBe('quit');
+    a.close();
+    b.close();
+  });
 });
 
 describe('安全加固', () => {
@@ -273,13 +403,15 @@ describe('安全加固', () => {
 
     x.send({ t: 'start' });
     const g = await x.wait('game', (m) => m.view !== null);
-    x.send({
+    const gameView = g.view as { turn: number | null };
+    const actor = gameView.turn === 1 ? y : x;
+    actor.send({
       t: 'act',
       action: { type: 'bogus' },
     });
-    expect(await x.wait('error', (m) => m.message.includes('未知操作'))).toBeTruthy();
-    x.send({ t: 'act', action: 'not-an-object' as never });
-    expect(await x.wait('error', (m) => m.message.includes('无效操作'))).toBeTruthy();
+    expect(await actor.wait('error', (m) => m.message.includes('未知操作'))).toBeTruthy();
+    actor.send({ t: 'act', action: 'not-an-object' as never });
+    expect(await actor.wait('error', (m) => m.message.includes('无效操作'))).toBeTruthy();
     x.close();
     y.close();
   });

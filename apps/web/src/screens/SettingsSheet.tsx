@@ -332,9 +332,6 @@ export function SettingsSheet({
       <Field label="四色牌" hint="方块蓝色、梅花绿色">
         <Switch checked={s.fourColor} onChange={(v) => settings.set({ fourColor: v })} />
       </Field>
-      <Field label="记牌器" hint="斗地主中显示剩余的牌">
-        <Switch checked={s.cardCounter} onChange={(v) => settings.set({ cardCounter: v })} />
-      </Field>
       <Field
         label="人机速度"
         hint={`单人练习时电脑出牌前的等待：${BOT_PACES.find((p) => p.value === s.botPace)?.hint ?? ''}`}

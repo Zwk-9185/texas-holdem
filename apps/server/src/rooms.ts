@@ -5,6 +5,7 @@ import type {
   ClientMessage,
   RoomSnapshot,
   SeatInfo,
+  LeaderboardEntry,
   ServerMessage,
 } from '@park/protocol';
 import {
@@ -92,6 +93,11 @@ class Room {
   chat: ChatMessage[] = [];
   private chatSeq = 0;
   private unsubscribe: (() => void) | null = null;
+  private ledger = new Map<string, LeaderboardEntry>();
+  private buyins = new Map<string, number>();
+  private carry = new Map<string, number>();
+  private ledgerSeatIds: string[] = [];
+  private lastHandNo = 0;
 
   constructor(
     readonly hub: Hub,
@@ -121,18 +127,23 @@ class Room {
       options: this.options,
       hostId: this.hostId,
       status: this.status,
-      seats: this.seats.map(({ kind, name, avatar, playerId, connected, auto }) => ({
+      seats: this.seats.map(({ kind, name, avatar, playerId, connected, auto, away }) => ({
         kind,
         name,
         avatar,
         playerId,
         connected,
         auto,
+        away,
       })),
       spectators: this.spectators.size,
       matchNo: this.matchNo,
+      leaderboard: [...this.ledger.values()].sort((a, b) => b.net - a.net || a.name.localeCompare(b.name)),
     };
   }
+
+  ledgerSeatId(seat: number): string { return this.ledgerSeatIds[seat]; }
+  ledgerEntry(id: string): LeaderboardEntry | undefined { return this.ledger.get(id); }
 
   postChat(msg: Omit<ChatMessage, 'id' | 'at'>): void {
     const message: ChatMessage = { ...msg, id: ++this.chatSeq, at: Date.now() };
@@ -210,6 +221,7 @@ class Room {
       avatar: s.avatar,
       isBot: s.kind === 'bot',
       auto: !!s.auto,
+      away: !!s.away,
       connected: s.kind === 'bot' ? true : !!(s.playerId && this.hub.clientById(s.playerId)?.send),
     }));
     this.table = new Table(this.def, tableSeats, this.options, {
@@ -217,20 +229,63 @@ class Room {
       onError: (e) => this.hub.config.log?.('[table]', this.code, e),
     });
     this.matchNo++;
+    const state = this.table.state as { players?: { stack: number; bet: number; hole: unknown[] }[]; handNo?: number };
+    this.lastHandNo = 0;
+    this.ledgerSeatIds = this.seats.map((seat, i) => {
+      const id = seat.playerId ?? `bot:${i}`;
+      const chips = Number((this.options.startingStack as number) || 0);
+      const entry = this.ledger.get(id) ?? { id, name: seat.name ?? '电脑', chips: 0, net: 0, hands: 0 };
+      entry.name = seat.name ?? entry.name;
+      this.carry.set(id, entry.chips);
+      entry.chips += chips;
+      this.buyins.set(id, (this.buyins.get(id) ?? 0) + chips);
+      if (seat.away) entry.status = 'away';
+      else delete entry.status;
+      this.ledger.set(id, entry);
+      return id;
+    });
     this.status = 'playing';
     this.unsubscribe = this.table.subscribe(() => {
       this.lastActive = Date.now();
+      this.syncLedger();
       if (this.table?.isOver() && this.status === 'playing') {
         this.status = 'finished';
         this.broadcastRoom();
       }
+      this.broadcastRoom();
       this.broadcastGame();
     });
     this.table.start();
+    this.syncLedger();
     this.broadcastRoom();
     this.broadcastGame();
     return null;
   }
+
+  private syncLedger(): void {
+    const state = this.table?.state as { players?: { stack: number; bet: number; hole: unknown[] }[]; handNo?: number } | undefined;
+    if (!state?.players) return;
+    if ((state.handNo ?? 0) > this.lastHandNo) {
+      state.players.forEach((p, i) => {
+        if (p.hole.length) {
+          const id = this.ledgerSeatIds[i];
+          const entry = this.ledger.get(id);
+          if (entry) entry.hands++;
+        }
+      });
+      this.lastHandNo = state.handNo ?? 0;
+    }
+    state.players.forEach((p, i) => {
+      const seat = this.seats[i];
+      const id = this.ledgerSeatIds[i];
+      const entry = this.ledger.get(id);
+      if (!entry) return;
+      entry.name = seat?.name ?? entry.name;
+      entry.chips = (this.carry.get(id) ?? 0) + p.stack + p.bet;
+      entry.net = entry.chips - (this.buyins.get(id) ?? 0);
+    });
+  }
+
 
   dispose(): void {
     this.unsubscribe?.();
@@ -432,8 +487,32 @@ export class Hub {
         return;
       }
       case 'leave': {
-        if (room) this.leave(c, room);
-        c.send?.({ t: 'left' });
+        if (room && msg.mode === 'away' && room.status !== 'waiting') {
+          const seat = room.seatOf(c.id);
+          if (seat !== null) {
+            room.seats[seat].away = true;
+            const entry = room.ledgerEntry(room.ledgerSeatId(seat));
+            if (entry) entry.status = 'away';
+            room.table?.leaveSeat(seat, 'away');
+            room.broadcastRoom();
+            room.system(`${c.name} 暂时离开了牌桌`);
+          }
+        } else {
+          if (room) this.leave(c, room);
+          c.send?.({ t: 'left' });
+        }
+        return;
+      }
+      case 'return': {
+        if (!room) return this.error(c, '你不在房间中');
+        const seat = room.seatOf(c.id);
+        if (seat === null || !room.seats[seat].away) return;
+        room.seats[seat].away = false;
+        const entry = room.ledgerEntry(room.ledgerSeatId(seat));
+        if (entry) delete entry.status;
+        room.table?.returnSeat(seat);
+        room.broadcastRoom();
+        room.system(`${c.name} 回到了牌桌`);
         return;
       }
     }
@@ -558,10 +637,13 @@ export class Hub {
     const seat = room.seatOf(c.id);
     room.spectators.delete(c.id);
     if (seat !== null) {
-      if (room.status === 'playing') {
-        // 对局中离开：座位交给电脑
-        room.seats[seat] = { kind: 'bot', name: `${c.name}(电脑)`, avatar: c.avatar };
-        room.table?.setSeat(seat, { isBot: true, name: `${c.name}(电脑)` });
+      if (room.table) {
+        // 主动离开：本手由德州状态机处理弃牌/全下资格，后续手牌保持空位。
+        room.seats[seat] = { kind: 'empty' };
+        const entryId = room.ledgerSeatId(seat);
+        const entry = room.ledgerEntry(entryId);
+        if (entry) entry.status = 'quit';
+        room.table?.leaveSeat(seat, 'quit');
       } else {
         room.seats[seat] = { kind: 'empty' };
       }
@@ -579,9 +661,7 @@ export class Hub {
       this.removeRoom(room);
     } else {
       room.broadcastRoom();
-      room.system(
-        `${c.name} 离开了房间${seat !== null && room.status === 'playing' ? '，由电脑接替' : ''}`,
-      );
+      room.system(room.table && seat !== null ? `${c.name} 已退出并结算` : `${c.name} 离开了房间`);
       if (newHost) room.system(`${newHost.name} 成为新房主`);
     }
   }

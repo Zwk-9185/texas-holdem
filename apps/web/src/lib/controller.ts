@@ -1,6 +1,7 @@
 import type { AnyGame, PlayLogLine, TableSeat } from '@park/engine';
 import { Table, getGame } from '@park/engine';
 import { AVATARS, humanCount } from '@park/protocol';
+import type { LeaderboardEntry } from '@park/protocol';
 import { useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore } from 'react';
 import { aiEvents, aiSpeech } from './ai/events';
 import { aiReady } from './ai/settings';
@@ -17,6 +18,7 @@ export interface PlayerInfo {
   isMe: boolean;
   connected: boolean;
   auto: boolean;
+  away?: boolean;
   /** 正在思考（等待 AI 决策） */
   thinking?: boolean;
   /** AI 人机最近说的话 */
@@ -46,11 +48,13 @@ export interface GameController<V = any, A = any> {
   setAuto(on: boolean): void;
   canRestart: boolean;
   restart(): void;
-  leave(): void;
+  leave(mode?: 'away' | 'quit'): void;
   /** 出牌记录；玩法没有实现记录时为 null */
   log: PlayLogLine[] | null;
   /** 能否使用导师与出牌建议：入座的真人超过一个时禁用（观战的不算），保证公平 */
   coachAllowed: boolean;
+  leaderboard: LeaderboardEntry[] | null;
+  returnFromAway(): void;
 }
 
 /** 为电脑玩家挑选互不重复的形象，名字取自形象 */
@@ -221,6 +225,8 @@ export function useLocalController(
       leave: () => navigate('/'),
       log: def.describe ? table.log.slice() : null,
       coachAllowed: true,
+      leaderboard: null,
+      returnFromAway: () => {},
     };
     // table.version 变化时重新生成快照
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -252,6 +258,7 @@ export function useOnlineController(): GameController | null {
         isMe: !!p.playerId && p.playerId === s.playerId,
         connected: p.kind === 'bot' ? true : p.connected !== false,
         auto: !!p.auto,
+        away: !!p.away,
       })),
       version: game.version,
       deadlines,
@@ -265,10 +272,12 @@ export function useOnlineController(): GameController | null {
       setAuto: (on) => online.send({ t: 'auto', on }),
       canRestart: !!s.you?.isHost,
       restart: () => online.send({ t: 'start' }),
-      leave: () => {
-        online.send({ t: 'leave' });
-        navigate('/');
+      leave: (mode = 'quit') => {
+        online.send({ t: 'leave', mode });
+        if (mode === 'quit' || room.status === 'waiting') navigate('/');
       },
+      returnFromAway: () => online.send({ t: 'return' }),
+      leaderboard: room.leaderboard ?? [],
       log: def.describe ? s.log : null,
       coachAllowed: humanCount(room) <= 1,
     };

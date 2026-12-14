@@ -95,6 +95,119 @@ describe('德州下注流程', () => {
     );
   });
 
+  it('主动离桌弃牌并保持空位，当前手结算且筹码守恒', () => {
+    let s = texas.setup({ players: players(3), options: texas.defaultOptions, seed: 27 });
+    const leaver = s.turn;
+    s = texas.leaveSeat!(s, leaver);
+    expect(s.players[leaver].out).toBe(true);
+    expect(s.players[leaver].folded).toBe(true);
+    const total = s.players.reduce((sum, p) => sum + p.stack + p.total, 0);
+    let guard = 0;
+    while (s.phase === 'betting' && guard++ < 20) {
+      const p = s.players[s.turn];
+      s = texas.apply(s, s.turn, { type: p.bet < s.currentBet ? 'call' : 'check' });
+    }
+    expect(s.phase).toBe('handOver');
+    expect(s.players.reduce((sum, p) => sum + p.stack, 0)).toBe(total);
+    s.ready = s.ready.map((_, seat) => seat === leaver);
+    for (let seat = 0; seat < s.players.length; seat++) {
+      if (!s.players[seat].out) s = texas.apply(s, seat, { type: 'ready' });
+    }
+    expect(s.handNo).toBe(2);
+    expect(s.players[leaver].hole).toHaveLength(0);
+    expect(s.players[leaver].bet).toBe(0);
+  });
+
+  it('离桌的全下玩家保留本手摊牌资格但不参加下一手', () => {
+    let s = texas.setup({ players: players(3), options: texas.defaultOptions, seed: 31 });
+    const leaver = s.turn;
+    const p = s.players[leaver];
+    p.total += p.stack;
+    p.bet += p.stack;
+    p.stack = 0;
+    p.allIn = true;
+    s.currentBet = p.bet;
+    s = texas.leaveSeat!(s, leaver);
+    let guard = 0;
+    while (s.phase === 'betting' && guard++ < 10) {
+      const actor = s.players[s.turn];
+      s = texas.apply(s, s.turn, { type: actor.bet < s.currentBet ? 'call' : 'check' });
+    }
+    expect(s.players[leaver].out).toBe(true);
+    expect(s.players[leaver].folded).toBe(false);
+    expect(s.phase).toBe('gameOver');
+    expect(s.result?.shown.some((hand) => hand.seat === leaver)).toBe(true);
+    expect(s.players.reduce((sum, player) => sum + player.stack, 0)).toBe(6000);
+  });
+
+  it('回来时不改变其他人的准备状态，等全员准备才推进', () => {
+    let s = texas.setup({ players: players(3), options: texas.defaultOptions, seed: 32 });
+    s.phase = 'handOver';
+    s.handNo = 1;
+    s.ready = [false, false, false];
+    const away = 2;
+    s.players[away].sittingOut = true;
+    s.ready[away] = true;
+    s = texas.returnSeat!(s, away);
+    expect(s.players[away].sittingOut).toBe(false);
+    expect(s.ready).toEqual([false, false, false]);
+    expect(s.handNo).toBe(1);
+    s = texas.apply(s, 0, { type: 'ready' });
+    expect(s.ready).toEqual([true, false, false]);
+    expect(s.handNo).toBe(1);
+    s = texas.apply(s, 1, { type: 'ready' });
+    expect(s.ready).toEqual([true, true, false]);
+    expect(s.handNo).toBe(1);
+    s = texas.apply(s, away, { type: 'ready' });
+    expect(s.handNo).toBe(2);
+    expect(s.players[away].hole).toHaveLength(2);
+  });
+
+  it('只剩一名活跃玩家时等待暂离者回来，不虚增手数', () => {
+    let s = texas.setup({ players: players(2), options: texas.defaultOptions, seed: 33 });
+    const away = s.turn;
+    s = texas.leaveSeat!(s, away, 'away');
+    let guard = 0;
+    while (s.phase === 'betting' && guard++ < 20) {
+      const p = s.players[s.turn];
+      s = texas.apply(s, s.turn, { type: p.bet < s.currentBet ? 'call' : 'check' });
+    }
+    const active = s.players.findIndex((p) => !p.sittingOut && !p.out);
+    s = texas.apply(s, active, { type: 'ready' });
+    expect(s.phase).toBe('handOver');
+    expect(s.handNo).toBe(1);
+    s = texas.returnSeat!(s, away);
+    expect(s.handNo).toBe(2);
+    expect(s.players[away].hole).toHaveLength(2);
+  });
+
+  it('setup 时暂离座位不发牌、不收盲注', () => {
+    const s = texas.setup({ players: [{ name: '在座', isBot: false }, { name: '暂离', isBot: false, away: true }], options: texas.defaultOptions, seed: 34 });
+    const away = s.players[1];
+    expect(away.sittingOut).toBe(true);
+    expect(away.hole).toHaveLength(0);
+    expect(away.bet).toBe(0);
+    expect(s.handNo).toBe(0);
+    expect(s.phase).toBe('handOver');
+    s.ready[0] = true;
+    const resumed = texas.returnSeat!(s, 1);
+    expect(resumed.handNo).toBe(1);
+    expect(resumed.players[1].hole).toHaveLength(2);
+  });
+
+  it('10 人开局并推进到一手结束', () => {
+    let s = texas.setup({ players: players(10), options: texas.defaultOptions, seed: 41 });
+    expect(s.players).toHaveLength(10);
+    let guard = 0;
+    while (s.phase === 'betting' && guard++ < 100) {
+      const p = s.players[s.turn];
+      s = texas.apply(s, s.turn, { type: p.bet < s.currentBet ? 'call' : 'check' });
+    }
+    expect(s.phase).toBe('handOver');
+    expect(s.result?.showdown).toBe(true);
+    expect(s.players.reduce((sum, p) => sum + p.stack, 0)).toBe(20000);
+  });
+
   it('加注规则：最小加注额', () => {
     const s = texas.setup({ players: players(3), options: texas.defaultOptions, seed: 8 });
     expect(texas.validate(s, s.turn, { type: 'raise', to: 30 })).not.toBeNull();

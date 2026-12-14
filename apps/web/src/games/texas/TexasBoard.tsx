@@ -205,8 +205,8 @@ export default function TexasBoard({ ctl }: { ctl: Ctl }) {
                   size={50}
                   layout="row"
                   figureOverflow
-                  tag={winners.has(s) && result ? '赢' : undefined}
-                  sub={p.out ? '出局' : <span className="num">{formatChips(p.stack)}</span>}
+                  tag={ctl.players[s].away ? '暂离' : winners.has(s) && result ? '赢' : undefined}
+                  sub={ctl.players[s].away ? '暂离' : p.out ? '出局' : <span className="num">{formatChips(p.stack)}</span>}
                   bubble={
                     p.lastAction &&
                     v.phase === 'betting' &&

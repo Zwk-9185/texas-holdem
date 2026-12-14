@@ -78,6 +78,22 @@
   color: var(--felt-ink-3);
 }
 
+.leaderboard { display: grid; gap: 6px; width: 100%; min-width: 0; }
+.leaderboard__row {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) 34px;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 4px;
+  border-radius: 10px;
+  background: var(--felt-glass-1);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.leaderboard__row > span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; }
+.leaderboard__row > span:nth-child(n + 3), .leaderboard__row > strong { font-variant-numeric: tabular-nums; }
+.leaderboard__head { color: var(--felt-ink-3); font-size: 11px; }
+
 .board {
   position: absolute;
   top: calc(52px + env(safe-area-inset-top));

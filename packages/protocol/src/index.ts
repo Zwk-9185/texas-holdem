@@ -16,6 +16,16 @@ export interface SeatInfo {
   connected?: boolean;
   /** 托管中 */
   auto?: boolean;
+  away?: boolean;
+}
+
+export interface LeaderboardEntry {
+  id: string;
+  name: string;
+  chips: number;
+  net: number;
+  hands: number;
+  status?: 'away' | 'quit';
 }
 
 export type RoomStatus = 'waiting' | 'playing' | 'finished';
@@ -31,6 +41,7 @@ export interface RoomSnapshot {
   spectators: number;
   /** 当前对局序号，每次开局 +1 */
   matchNo: number;
+  leaderboard: LeaderboardEntry[];
 }
 
 /** 入座的真人数：掉线、托管的也算，观战的不算 */
@@ -107,7 +118,8 @@ export type ClientMessage =
   | { t: 'hello'; token: string; name: string; avatar?: string; v: number }
   | { t: 'create'; gameId: string; options?: Record<string, unknown>; seats?: number }
   | { t: 'join'; code: string }
-  | { t: 'leave' }
+  | { t: 'leave'; mode?: 'away' | 'quit' }
+  | { t: 'return' }
   | { t: 'rename'; name: string; avatar?: string }
   | { t: 'sit'; seat: number }
   | { t: 'bot'; seat: number; add: boolean }

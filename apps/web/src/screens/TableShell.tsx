@@ -4,6 +4,7 @@ import {
   BookOpen,
   Bot,
   ChevronLeft,
+  Trophy,
   MessageCircle,
   Palette,
   Smile,
@@ -60,6 +61,7 @@ export function TableShell({
   const [rules, setRules] = useState(false);
   const [look, setLook] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
+  const [leaderboardOpen, setLeaderboardOpen] = useState(false);
   const [emoteOpen, setEmoteOpen] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   // 聊天抽屉里的两个标签：聊天 / 出牌记录（玩法支持记录时才有）
@@ -160,7 +162,9 @@ export function TableShell({
   }, [ctl.version, ctl.last]);
 
   const onBack = () => {
-    if (ctl.mode === 'online' && !ctl.over) setConfirmLeave(true);
+    if (ctl.mode === 'online' && net.room?.status === 'waiting') ctl.leave('quit');
+    else if (ctl.mode === 'online' && ctl.seat !== null && ctl.seat !== undefined) setConfirmLeave(true);
+    else if (ctl.mode === 'online') ctl.leave('quit');
     else ctl.leave();
   };
 
@@ -174,7 +178,7 @@ export function TableShell({
   useBackHandler(true, () => {
     if (emoteOpen) setEmoteOpen(false);
     else if (chatOpen) setChatOpen(false);
-    else if (online_ && !ctl.over) onBack();
+    else if (online_ && net.room?.status !== 'waiting') onBack();
     else if (Date.now() - lastBack.current < 2400) onBack();
     else {
       lastBack.current = Date.now();
@@ -198,6 +202,11 @@ export function TableShell({
           </div>
         </div>
         <div className="table__top-right">
+          {ctl.leaderboard !== null && (
+            <IconButton label="排行榜" onClick={() => setLeaderboardOpen((x) => !x)} active={leaderboardOpen}>
+              <Trophy size={19} />
+            </IconButton>
+          )}
           {(online_ || ctl.seat !== null) && (
             <IconButton
               label={ctl.log ? '聊天与出牌记录' : '聊天'}
@@ -259,6 +268,24 @@ export function TableShell({
           <Bot size={15} /> 托管中，电脑正在替你出牌
           <button onClick={() => ctl.setAuto(false)}>取消托管</button>
         </div>
+      )}
+
+      {online_ && net.room?.seats[ctl.seat ?? -1]?.away && (
+        <div className="auto-banner"><span>你暂时离开了牌桌</span><Button onClick={() => ctl.returnFromAway()}>我回来了</Button></div>
+      )}
+
+      {leaderboardOpen && ctl.leaderboard !== null && (
+        <Sheet open onClose={() => setLeaderboardOpen(false)} title="本场输赢榜">
+          <div className="leaderboard">
+            <div className="leaderboard__row leaderboard__head"><span>名次</span><span>昵称</span><span>当前筹码</span><span>净输赢</span><span>手数</span></div>
+            {ctl.leaderboard.map((entry, i) => (
+              <div className="leaderboard__row" key={entry.id}>
+                <span>{i + 1}</span><span>{entry.name}{entry.status === 'quit' ? ' · 已退出' : entry.status === 'away' ? ' · 暂离' : ''}</span><span>{entry.chips}</span>
+                <strong style={{ color: entry.net >= 0 ? '#28a745' : '#e5484d' }}>{entry.net > 0 ? '+' : ''}{entry.net}</strong><span>{entry.hands}</span>
+              </div>
+            ))}
+          </div>
+        </Sheet>
       )}
       {offline && (
         <div className="net-banner">
@@ -348,13 +375,12 @@ export function TableShell({
         open={confirmLeave}
         onClose={() => setConfirmLeave(false)}
         title="离开对局？"
-        subtitle="离开后你的座位将由电脑接替，对局会继续进行。"
+        subtitle="选择暂时离开并保留座位，或完全退出并结算。"
         footer={
           <>
-            <Button onClick={() => setConfirmLeave(false)}>再想想</Button>
-            <Button variant="danger" onClick={() => ctl.leave()}>
-              离开
-            </Button>
+            <Button onClick={() => setConfirmLeave(false)}>取消</Button>
+            <Button onClick={() => { ctl.leave('away'); setConfirmLeave(false); }}>暂时离开</Button>
+            <Button variant="danger" onClick={() => ctl.leave('quit')}>完全退出并结算</Button>
           </>
         }
       />

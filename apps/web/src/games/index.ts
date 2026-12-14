@@ -34,7 +34,7 @@ export const GAME_UIS: GameUI[] = [
     Board: lazy(() => import('./texas/TexasBoard')),
     tint: ['#2f6b55', '#163c30'],
     showcase: [c(1, 'S', 14), c(2, 'H', 14), c(3, 'S', 13)],
-    people: '2–8 人',
+    people: '2–10 人',
   },
 ];
 

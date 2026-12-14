@@ -34,6 +34,7 @@ export interface TxPlayer {
   folded: boolean;
   allIn: boolean;
   out: boolean;
+  sittingOut: boolean;
   acted: boolean;
   canRaise: boolean;
   lastAction: { tag: TxActionTag; amount?: number } | null;
@@ -134,7 +135,7 @@ export interface TxView {
 }
 
 const canAct = (p: TxPlayer) => !p.folded && !p.allIn && !p.out;
-const inHand = (p: TxPlayer) => !p.folded && !p.out;
+const inHand = (p: TxPlayer) => !p.folded && (!p.out || p.allIn);
 
 function nextSeat(state: TxState, from: Seat, pred: (p: TxPlayer) => boolean): Seat {
   const n = state.players.length;
@@ -160,6 +161,9 @@ function commit(p: TxPlayer, amount: number): number {
 }
 
 function startHand(state: TxState): void {
+  const eligible = (p: TxPlayer) => !p.out && !p.sittingOut;
+  const live = state.players.filter(eligible).length;
+  if (live < 2) { state.phase = 'handOver'; state.ready = state.players.map(() => true); return; }
   state.handNo++;
   state.bb = blindFor(state.options, state.handNo);
   state.sb = Math.max(1, Math.floor(state.bb / 2));
@@ -167,22 +171,21 @@ function startHand(state: TxState): void {
     p.bet = 0;
     p.total = 0;
     p.hole = [];
-    p.folded = p.out;
+    p.folded = p.out || p.sittingOut;
     p.allIn = false;
     p.acted = false;
     p.canRaise = true;
     p.lastAction = null;
   }
-  if (state.handNo > 1 || state.players[state.dealer].out) {
-    state.dealer = nextSeat(state, state.dealer, (p) => !p.out);
+  if (state.handNo > 1 || !eligible(state.players[state.dealer])) {
+    state.dealer = nextSeat(state, state.dealer, eligible);
   }
-  const live = state.players.filter((p) => !p.out).length;
   if (live === 2) {
     state.sbSeat = state.dealer;
-    state.bbSeat = nextSeat(state, state.dealer, (p) => !p.out);
+    state.bbSeat = nextSeat(state, state.dealer, eligible);
   } else {
-    state.sbSeat = nextSeat(state, state.dealer, (p) => !p.out);
-    state.bbSeat = nextSeat(state, state.sbSeat, (p) => !p.out);
+    state.sbSeat = nextSeat(state, state.dealer, eligible);
+    state.bbSeat = nextSeat(state, state.sbSeat, eligible);
   }
   const rng = new Rng(state.rng);
   state.deck = rng.shuffle(createDeck(1, false));
@@ -196,7 +199,7 @@ function startHand(state: TxState): void {
     let s = state.sbSeat;
     for (let i = 0; i < live; i++) {
       state.players[s].hole.push(state.deck.pop()!);
-      s = nextSeat(state, s, (p) => !p.out);
+      s = nextSeat(state, s, eligible);
     }
   }
   const sbP = state.players[state.sbSeat];
@@ -206,7 +209,7 @@ function startHand(state: TxState): void {
   state.currentBet = state.bb;
   state.minRaise = state.bb;
   state.phase = 'betting';
-  state.ready = state.players.map((p) => p.out);
+  state.ready = state.players.map((p) => p.out || p.sittingOut);
   state.turn = nextSeat(state, state.bbSeat, canAct);
   settle(state);
 }
@@ -358,7 +361,7 @@ function award(state: TxState, showdown: boolean): void {
   }
   const remaining = state.players.filter((p) => !p.out).length;
   state.phase = remaining <= 1 ? 'gameOver' : 'handOver';
-  state.ready = state.players.map((p) => p.out);
+  state.ready = state.players.map((p) => p.out || p.sittingOut);
 }
 
 export const texas: GameDefinition<TxState, TxAction, TxView, TxOptions> = {
@@ -369,7 +372,7 @@ export const texas: GameDefinition<TxState, TxAction, TxView, TxOptions> = {
     nameEn: "Texas Hold'em",
     tagline: '两张底牌，五张公共牌，组成最大的五张',
     minPlayers: 2,
-    maxPlayers: 8,
+    maxPlayers: 10,
     defaultPlayers: 6,
     botDelayMs: [800, 1600],
     rules: [
@@ -423,7 +426,7 @@ export const texas: GameDefinition<TxState, TxAction, TxView, TxOptions> = {
       handNo: 0,
       phase: 'betting',
       street: 'preflop',
-      players: players.map(() => ({
+      players: players.map((p) => ({
         stack: options.startingStack,
         bet: 0,
         total: 0,
@@ -431,6 +434,7 @@ export const texas: GameDefinition<TxState, TxAction, TxView, TxOptions> = {
         folded: false,
         allIn: false,
         out: false,
+        sittingOut: !!p.away,
         acted: false,
         canRaise: true,
         lastAction: null,
@@ -462,7 +466,49 @@ export const texas: GameDefinition<TxState, TxAction, TxView, TxOptions> = {
     return [];
   },
 
+  leaveSeat(state, seat, mode = 'quit') {
+    const next = clone(state);
+    const p = next.players[seat];
+    if (!p || p.out) return next;
+    if (mode === 'away') p.sittingOut = true;
+    else p.out = true;
+    next.ready[seat] = true;
+    if (next.phase === 'betting') {
+      if (!p.allIn) {
+        p.folded = true;
+        p.acted = true;
+        p.lastAction = { tag: 'fold' };
+      }
+      if (next.turn === seat) next.turn = nextSeat(next, seat, canAct);
+      settle(next);
+    }
+    if (next.phase === 'handOver') {
+      next.ready[seat] = true;
+      const active = next.players.filter((player) => !player.out && !player.sittingOut).length;
+      if (active < 2 && mode === 'away') next.ready = next.players.map(() => true);
+      else if (active < 2) next.phase = 'gameOver';
+      else if (next.ready.every(Boolean)) startHand(next);
+    }
+    return next;
+  },
+
+  returnSeat(state, seat) {
+    const next = clone(state);
+    const p = next.players[seat];
+    if (p && p.sittingOut && !p.out) {
+      p.sittingOut = false;
+      if (next.phase === 'handOver') {
+        const readyToStart = next.players.every((player, s) => player.out || player.sittingOut || s === seat || next.ready[s]);
+        if (readyToStart) startHand(next);
+        else next.ready[seat] = false;
+      }
+    }
+    return next;
+  },
+
   validate(state, seat, action) {
+    const player = state.players[seat];
+    if (!player || player.out || player.sittingOut) return '当前座位不参与操作';
     if (action.type === 'ready') return state.phase === 'handOver' ? null : '当前不能开始下一手';
     if (state.phase !== 'betting') return '当前不能操作';
     const p = state.players[seat];
