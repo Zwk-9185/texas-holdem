@@ -26,10 +26,10 @@ export * from './coach/mc';
 export { scKindLabel } from './log';
 
 /**
- * 四川麻将 · 成都血战到底（规则版本 chengdu-xz-1）。
+ * 四川麻将（结束规则：一家胡牌即结束本局）。
  *
  * 108 张、不能吃、换三张（可关）、定缺；胡 > 杠 > 碰 > 过，一炮多响；过水；最后四张必胡；
- * 胡牌者退出，三家胡或牌墙摸完结束；刮风下雨、呼叫转移、查花猪、查大叫、退税。
+ * 牌墙摸完流局；刮风下雨、呼叫转移、查花猪、查大叫、退税。
  */
 
 export const RULESET = 'chengdu-xz-1';
@@ -37,6 +37,7 @@ export const RULESET = 'chengdu-xz-1';
 export interface ScOptions {
   baseScore: number;
   exchange: boolean;
+  dingque: boolean;
   jingoudiao: boolean;
   /** 盘数，0 为不限 */
   rounds: number;
@@ -164,7 +165,7 @@ export interface TingInfo {
 
 export interface ScRoundResult {
   round: number;
-  reason: 'three' | 'wall';
+  reason: 'win' | 'wall';
   wins: ScWin[];
   ledger: LedgerEntry[];
   deltas: number[];
@@ -340,9 +341,9 @@ function deal(state: ScState): void {
   state.result = null;
   state.ready = [false, false, false, false];
   state.events = [];
-  const kind = state.options.exchange ? 'exchange' : 'dingque';
-  state.phase = kind;
-  state.window = newWindow(kind, [0, 1, 2, 3]);
+  const kind = state.options.exchange ? 'exchange' : state.options.dingque ? 'dingque' : null;
+  state.phase = kind ?? 'play';
+  state.window = kind ? newWindow(kind, [0, 1, 2, 3]) : null;
 }
 
 function newWindow(kind: ScWindow['kind'], seats: Seat[]): ScWindow {
@@ -404,8 +405,9 @@ function recordWinGroup(state: ScState, seats: Seat[], supplier: Seat | null) {
 }
 
 function finishIfThree(state: ScState): boolean {
-  if (state.players.filter((p) => p.won).length >= 3) {
-    endRound(state, 'three');
+  // 本玩法是一胡结束；一炮多响在同一响应窗口内仍会一次性记入所有胡家。
+  if (state.players.some((p) => p.won)) {
+    endRound(state, 'win');
     return true;
   }
   return false;
@@ -700,16 +702,14 @@ function deltasOf(ledger: readonly LedgerEntry[]): number[] {
   return d;
 }
 
-function endRound(state: ScState, reason: 'three' | 'wall'): void {
+function endRound(state: ScState, reason: 'win' | 'wall'): void {
   state.window = null;
   const { huazhu, ting, notReady } = settle(state);
   const deltas = deltasOf(state.ledger);
   for (let s = 0; s < N; s++) state.scores[s] += deltas[s];
   const g = state.firstGroup;
   const nextDealer = g
-    ? g.seats.length === 1
-      ? g.seats[0]
-      : (g.supplier ?? state.dealer)
+    ? g.seats[0]
     : state.dealer;
   const wins = state.players
     .filter((p) => p.won)
@@ -858,8 +858,14 @@ export function applyInPlace(state: ScState, seat: Seat, raw: ScAction): ScState
         }));
         for (let s = 0; s < N; s++) state.players[(s + shift) % N].hand.push(...given[s]);
         pushEvent(state, { type: 'exchange', dir: state.exchangeDir! });
-        state.phase = 'dingque';
-        state.window = newWindow('dingque', [0, 1, 2, 3]);
+        state.phase = state.options.dingque ? 'dingque' : 'play';
+        state.window = state.options.dingque ? newWindow('dingque', [0, 1, 2, 3]) : null;
+        if (!state.options.dingque) {
+          state.turn = state.dealer;
+          state.drawnThisTurn = null;
+          state.canSelfHu = true;
+          state.mustHuSelf = false;
+        }
       }
       return state;
     }
@@ -991,16 +997,16 @@ export const sichuan: GameDefinition<ScState, ScAction, ScView, ScOptions> = {
     category: 'mahjong',
     name: '四川麻将',
     nameEn: 'Sichuan Mahjong',
-    tagline: '血战到底：换三张、定缺，胡了还要继续打',
+    tagline: '换三张、定缺，一胡结束本局',
     minPlayers: 4,
     maxPlayers: 4,
     defaultPlayers: 4,
     botDelayMs: [450, 950],
     rules: [
-      '成都血战到底（规则版本 chengdu-xz-1）：只用万、条、筒共 108 张，不能吃，只能碰、杠、胡。',
+      '四川麻将：只用万、条、筒共 108 张，不能吃，只能碰、杠、胡；一家胡牌后立即结束本局。',
       '开局换三张（可关）：每人交出同一花色的三张，方向在选牌前公布。随后定缺：每人选一门花色，手上有缺门时只能先打缺门，且不能碰、杠、胡。',
       '胡牌：4 个面子 + 1 将，或七对；手牌最多两门花色、不含缺门。胡 > 杠 > 碰，一张牌可以多人同时胡（一炮多响）。',
-      '血战到底：胡牌者退出本盘，其余玩家继续，直到三家胡牌或牌墙摸完。',
+      '一家胡牌（自摸或点炮）立即结束本局；一炮多响时所有胡家同时结算。',
       '番型取最高不叠加：平胡 1、对对胡 2、清一色 / 暗七对 / 全幺九 3、清对 / 将对 / 清七对 / 龙七对 / 清幺九 4；另加根（四张相同）、杠上花、杠上炮、抢杠、海底捞月 各 +1，天胡 / 地胡 +4。自摸不加番。',
       '分数 = 底分 × 2^(番 − 1)，5 番封顶。自摸由未胡的每家各付一份，点炮只由点炮者付。',
       '刮风下雨：暗杠每家付 2，直杠点杠者付 2，巴杠每家付 1（仅当第四张是本回合刚摸到的「及时雨」）。杠上炮时杠分转给胡牌者（呼叫转移）。',
@@ -1008,7 +1014,7 @@ export const sichuan: GameDefinition<ScState, ScAction, ScView, ScOptions> = {
       '流局查账：三门花色未打缺的是花猪，向其他人各赔 5 番封顶分；未听牌的向听牌者按其最大番赔付（查大叫）；未听牌者退还杠分（退税）。',
     ],
   },
-  defaultOptions: { baseScore: 1, exchange: true, jingoudiao: false, rounds: 8, chips: 0 },
+  defaultOptions: { baseScore: 1, exchange: true, dingque: true, jingoudiao: false, rounds: 8, chips: 0 },
   optionFields: [
     {
       key: 'baseScore',
@@ -1044,6 +1050,7 @@ export const sichuan: GameDefinition<ScState, ScAction, ScView, ScOptions> = {
       ],
     },
     { key: 'exchange', label: '换三张', type: 'toggle' },
+    { key: 'dingque', label: '定缺', type: 'toggle' },
     { key: 'jingoudiao', label: '金钩钓', hint: '单钓将且其余全是碰杠时 +1 番', type: 'toggle' },
   ],
 

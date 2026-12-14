@@ -67,7 +67,7 @@ function view(o: Opts): sc.ScView {
     seat: 0,
     phase: 'play',
     round: 1,
-    options: { baseScore: 1, exchange: true, jingoudiao: false, rounds: 8, chips: 0 },
+    options: { baseScore: 1, exchange: true, dingque: true, jingoudiao: false, rounds: 8, chips: 0 },
     dealer: 0,
     wallCount: o.wall ?? 40,
     turn: o.window ? o.window.from : 0,
@@ -360,7 +360,9 @@ describe('麻将导师 v2：精算', () => {
 
   it('determinize：1000 次采样都满足牌墙长度、对手没有缺门、换出牌位置、牌总数 108', () => {
     let n = 0;
-    for (let seed = 1; n < 1000 && seed < 60; seed++) {
+    // 一家胡后本局立即结束，单个种子通常产生的出牌局面比旧规则少；
+    // 多跑几盘收集足够的真实局面，维持 1000 次采样覆盖。
+    for (let seed = 1; n < 1000 && seed < 200; seed++) {
       for (const v of discardViews(seed, 9)) {
         const me = v.seat!;
         const shift = v.exchangeDir === 'next' ? 1 : v.exchangeDir === 'prev' ? 3 : 2;

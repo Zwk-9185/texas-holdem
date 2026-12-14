@@ -21,7 +21,7 @@ export function scAiPrompt(view: ScView, seat: Seat, rng: Rng): AiPrompt<ScActio
   const rec = sichuanBot(view, seat, rng);
   const me = view.players[seat];
   const lines = [
-    '四川麻将（血战到底）：只有万、条、筒；必须定缺一门，缺门的牌打完才能胡；一家胡了其余继续。',
+    '四川麻将：只有万、条、筒；可选定缺，缺门的牌打完才能胡；一家胡牌立即结束本局。',
   ];
   lines.push(
     `你的手牌：${tilesText(view.hand)}${view.drawn !== null ? `（刚摸到 ${tileName(view.hand.find((t) => t.id === view.drawn) ?? view.hand[0])}）` : ''}`,

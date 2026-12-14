@@ -36,6 +36,24 @@ export const GAME_UIS: GameUI[] = [
     showcase: [c(1, 'S', 14), c(2, 'H', 14), c(3, 'S', 13)],
     people: '2–10 人',
   },
+  {
+    id: 'wenzhou',
+    Board: lazy(() => import('./wenzhou/WenzhouBoard')),
+    tint: ['#c86a35', '#713b2b'],
+    showcase: [c(1, 'D', 1), c(2, 'C', 1), c(3, 'H', 9)],
+    tiles: [{ id: 0, suit: 'wan', rank: 1 }, { id: 9, suit: 'tong', rank: 1 }, { id: 18, suit: 'tiao', rank: 1 }],
+    people: '4 人',
+    badge: '地方麻将',
+  },
+  {
+    id: 'sichuan',
+    Board: lazy(() => import('./sichuan/SichuanBoard')),
+    tint: ['#477f61', '#214637'],
+    showcase: [c(1, 'S', 1), c(2, 'H', 5), c(3, 'D', 9)],
+    tiles: [{ id: 0, suit: 'wan', rank: 1 }, { id: 49, suit: 'tong', rank: 4 }, { id: 98, suit: 'tiao', rank: 7 }],
+    people: '4 人',
+    badge: '一家胡即结束',
+  },
 ];
 
 export function getGameUI(id: string): GameUI | undefined {

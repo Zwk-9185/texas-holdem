@@ -648,7 +648,7 @@ function coachSelfHu(env: Env, cands: Cand[]): ScCoach {
     !L.mustHu && cands.length > 0 && evPass - evHu > Math.max(abs * env.base, rel * evHu);
   const points = [
     `自摸：${val ? valueLabel(val) : '平胡'}${extra ? `${v.myAfterKong !== null ? ' · 杠上花' : ''}${v.wallCount === 0 ? ' · 海底捞月' : ''}` : ''}，${fan} 番，还没胡的 ${env.nOpp} 家每家付你 ${each} 分`,
-    '血战到底先胡先走：胡了以后这一盘就不用再担心点炮',
+    '胡牌后本局立即结束，不会继续承担点炮风险',
   ];
   if (L.mustHu) points.push('牌墙只剩 4 张，按规则能胡必须胡');
   else if (pass)
@@ -704,7 +704,7 @@ function coachClaim(env: Env): ScCoach {
         : `可以胡 ${kindName(k)}！`;
     points.push(
       `胡 ${kindName(k)}：${val ? valueLabel(val) : '平胡'}${rob ? ' · 抢杠' : ''}，${fan} 番，${who}付你 ${evHu} 分`,
-      '血战到底先胡先走：胡了以后这一盘就不用再担心点炮',
+      '胡牌后本局立即结束，不会继续承担点炮风险',
       '如果选「过」，在你下次摸牌之前都不能再胡别人打的牌（过水）',
     );
     if (L.mustHu) points.push('牌墙只剩 4 张，按规则能胡必须胡');

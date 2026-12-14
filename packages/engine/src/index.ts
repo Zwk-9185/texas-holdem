@@ -17,11 +17,13 @@ import { onecard } from './games/onecard';
 import { sichuan } from './games/sichuan';
 import { spellstones } from './games/spellstones';
 import { texas } from './games/texas';
+import { wenzhou } from './games/wenzhou';
 import { xiangqi } from './games/xiangqi';
 
 export * as ddz from './games/doudizhu';
 export * as gd from './games/guandan';
 export * as tx from './games/texas';
+export * as wz from './games/wenzhou';
 export * as hc from './games/highcard';
 export * as sc from './games/sichuan';
 export * as ss from './games/spellstones';
@@ -36,6 +38,7 @@ export {
   doudizhu,
   guandan,
   texas,
+  wenzhou,
   sichuan,
   xiangqi,
   chess,
@@ -51,6 +54,7 @@ for (const g of [
   doudizhu,
   guandan,
   texas,
+  wenzhou,
   sichuan,
   xiangqi,
   chess,

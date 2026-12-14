@@ -440,7 +440,7 @@ export class Hub {
         return;
       }
       case 'create': {
-        if (String(msg.gameId) !== 'texas') return this.error(c, '此版本只支持德州扑克');
+        if (!['texas', 'wenzhou', 'sichuan'].includes(String(msg.gameId))) return this.error(c, '此版本暂不支持该玩法');
         const def = getGame(String(msg.gameId));
         if (!def) return this.error(c, '未知玩法');
         if (room) this.leave(c, room);

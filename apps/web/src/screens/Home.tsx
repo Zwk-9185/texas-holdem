@@ -133,6 +133,8 @@ export function Home() {
 
   const groups = [
     { id: 'texas', title: '德州扑克', games: GAME_UIS.filter((g) => g.id === 'texas') },
+    { id: 'wenzhou', title: '温州麻将', games: GAME_UIS.filter((g) => g.id === 'wenzhou') },
+    { id: 'sichuan', title: '四川麻将', games: GAME_UIS.filter((g) => g.id === 'sichuan') },
   ];
   const tile = (ui: GameUI) => (
     <GameTile

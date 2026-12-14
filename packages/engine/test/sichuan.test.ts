@@ -298,7 +298,7 @@ describe('川麻 · 行牌（规范数字例子）', () => {
     expect(s.players[2].won!.score.points).toBe(2);
     expect(sc.deltasOf(s.ledger)).toEqual([-1, 10, 4, -13]);
     expect(s.receipts[0].transferred).toBe(6);
-    // 一炮多响：下一盘庄家是点炮者
+    // 一炮多响仍然本局结束，由胡家中的首位连庄。
     expect(s.firstGroup).toEqual({ seats: [1, 2], supplier: 3 });
   });
 
@@ -326,7 +326,9 @@ describe('川麻 · 行牌（规范数字例子）', () => {
     s = act(s, 1, { type: 'hu' });
     const w = s.players[1].won!;
     expect(w.score.items.map((i) => i.id)).toEqual(['pinghu', 'qianggang']);
-    expect(sc.deltasOf(s.ledger)).toEqual([0, 2, -2, 0]);
+    expect(s.phase).toBe('roundOver');
+    expect(s.result?.wins.map((x) => x.seat)).toEqual([1]);
+    expect(s.result?.deltas).toEqual(sc.deltasOf(s.ledger));
     expect(s.players[2].melds[0].type).toBe('pung');
     expect(s.players[2].river.at(-1)!.claimedBy).toEqual([1]);
   });
@@ -431,6 +433,7 @@ describe('川麻 · 整局模拟', () => {
         options: {
           baseScore: 1,
           exchange: seed % 3 !== 0,
+          dingque: true,
           jingoudiao: seed % 2 === 0,
           rounds: 3,
           chips: 0,

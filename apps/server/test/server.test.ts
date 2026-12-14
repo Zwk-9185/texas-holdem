@@ -253,7 +253,7 @@ describe('联机服务器', () => {
     await c.wait('welcome');
     c.send({ t: 'create', gameId: 'doudizhu' });
     const err = await c.wait('error');
-    expect(err.message).toBe('此版本只支持德州扑克');
+    expect(err.message).toBe('此版本暂不支持该玩法');
     c.close();
   });
 

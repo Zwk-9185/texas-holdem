@@ -18,6 +18,7 @@ describe('基础设施', () => {
       'doudizhu',
       'guandan',
       'texas',
+      'wenzhou',
       'sichuan',
       'xiangqi',
       'chess',

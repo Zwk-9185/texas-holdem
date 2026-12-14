@@ -593,8 +593,8 @@ export default function SichuanBoard({ ctl }: { ctl: Ctl }) {
           )}
           {!L && !spectator && v.phase !== 'roundOver' && v.phase !== 'matchOver' && (
             <div className="action-hint">
-              {mine.won
-                ? `你已${mine.won.selfDrawn ? '自摸' : '胡牌'}（${mine.won.score.fanRaw} 番），观看其他玩家继续`
+            {mine.won
+                ? `你已${mine.won.selfDrawn ? '自摸' : '胡牌'}（${mine.won.score.fanRaw} 番），本局已结束`
                 : v.phase === 'exchange'
                   ? '等待其他玩家选牌…'
                   : v.phase === 'dingque'
@@ -726,7 +726,7 @@ function RoundResult({
           {title}
         </div>
         <div className="result__sub">
-          第 {r.round} 盘 · {r.reason === 'three' ? '三家胡牌' : '牌墙摸完'}
+          第 {r.round} 盘 · {r.reason === 'win' ? '胡牌结束' : '牌墙摸完'}
           {matchOver && broke.length > 0
             ? ` · ${broke.map((s) => ctl.players[s].name).join('、')} 筹码输光，本场结束`
             : ` · 下一盘 ${ctl.players[r.nextDealer].name} 坐庄`}
