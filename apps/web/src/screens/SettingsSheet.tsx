@@ -11,6 +11,7 @@ import { PixelAvatar } from '../components/pixel/PixelAvatar';
 import type { VirtualCharacter } from '../lib/characters';
 import { figureHeight, findCharacter, useCharacters } from '../lib/characters';
 import { isNative } from '../lib/platform';
+import { SHOW_AI_FEATURE } from '../lib/features';
 import { appServer, serverStore } from '../lib/server';
 import { BOT_PACES, profile, settings } from '../lib/store';
 import type { BotPace, FeltTheme, Orientation } from '../lib/store';
@@ -308,7 +309,7 @@ export function SettingsSheet({
           />
         </Field>
       )}
-      <AiSection />
+      {SHOW_AI_FEATURE && <AiSection />}
       <Field label="桌布">
         <div className="felt-picker">
           {FELTS.map((f) => (

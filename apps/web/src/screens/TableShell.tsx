@@ -21,6 +21,7 @@ import { Button, IconButton, Segmented, Sheet, toast } from '../components/ui';
 import { replyChat } from '../lib/ai/agent';
 import { aiEvents, aiSpeech } from '../lib/ai/events';
 import { aiReady } from '../lib/ai/settings';
+import { SHOW_AI_FEATURE } from '../lib/features';
 import { characterName } from '../lib/ai/turn';
 import { useBackHandler } from '../lib/back';
 import type { GameController } from '../lib/controller';
@@ -125,10 +126,10 @@ export function TableShell({
     if (online_) return;
     return aiEvents.on((e) => {
       if (e.type === 'say') pushLocal(e.seat, e.text);
-      else if (e.type === 'needConfig') {
+      else if (SHOW_AI_FEATURE && e.type === 'needConfig') {
         toast('先在「外观 → AI 人机」里填写接口地址和 Key');
         setLook(true);
-      } else if (e.type === 'error' && Date.now() - lastErr.current > 20_000) {
+      } else if (SHOW_AI_FEATURE && e.type === 'error' && Date.now() - lastErr.current > 20_000) {
         lastErr.current = Date.now();
         toast(`AI 出错：${e.message}，这一步由规则电脑代打`, 'error');
       }
@@ -348,9 +349,11 @@ export function TableShell({
             placeholder={
               online_
                 ? undefined
-                : aiBots.length
-                  ? '和 AI 人机聊几句吧（提到名字会优先回复）'
-                  : '人机局：唤醒 AI 后，电脑才会说话'
+                : SHOW_AI_FEATURE
+                  ? aiBots.length
+                    ? '和 AI 人机聊几句吧（提到名字会优先回复）'
+                    : '人机局：唤醒 AI 后，电脑才会说话'
+                  : '说点什么吧'
             }
           />
         </aside>

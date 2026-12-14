@@ -6,6 +6,7 @@ import type { PlayerInfo } from '../lib/controller';
 import { useCompact, useSeatScale } from '../lib/media';
 import { CharacterSprite } from './pixel/CharacterSprite';
 import { PixelAvatar } from './pixel/PixelAvatar';
+import { SHOW_AI_FEATURE } from '../lib/features';
 
 export function Avatar({
   name,
@@ -86,17 +87,17 @@ export function Seat({
       {tag && <span className={`seat__tag tone-${tagTone}`}>{tag}</span>}
       {(player.isBot || player.auto) && (
         <span
-          className={`seat__badge ${player.ai?.on ? 'is-ai' : ''}`}
-          title={player.ai?.on ? 'AI 接管中' : player.isBot ? '电脑' : '托管中'}
+          className={`seat__badge ${SHOW_AI_FEATURE && player.ai?.on ? 'is-ai' : ''}`}
+          title={SHOW_AI_FEATURE && player.ai?.on ? 'AI 接管中' : player.isBot ? '电脑' : '托管中'}
         >
-          {player.ai?.on ? (
+          {SHOW_AI_FEATURE && player.ai?.on ? (
             <Sparkles size={11} strokeWidth={2.4} />
           ) : (
             <Bot size={11} strokeWidth={2.4} />
           )}
         </span>
       )}
-      {player.ai && (
+      {SHOW_AI_FEATURE && player.ai && (
         <button
           type="button"
           className={`seat__wake ${player.ai.on ? 'is-on' : ''}`}
