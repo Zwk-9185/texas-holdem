@@ -23,6 +23,7 @@ export type FanId =
   | 'qingqidui'
   | 'longqidui'
   | 'gen'
+  | 'gangfan'
   | 'jingoudiao'
   | 'gangshanghua'
   | 'gangshangpao'
@@ -43,6 +44,7 @@ export const FAN_NAME: Record<FanId, string> = {
   qingqidui: '清七对',
   longqidui: '龙七对',
   gen: '根',
+  gangfan: '一杠一翻',
   jingoudiao: '金钩钓',
   gangshanghua: '杠上花',
   gangshangpao: '杠上炮',
@@ -83,6 +85,15 @@ export interface WinContext {
 export interface FanItem {
   id: FanId;
   fan: number;
+}
+
+export interface KongFanOptions {
+  /** 自己每有一组杠，胡牌时额外加一番 */
+  oneGangOneFan?: boolean;
+  /** 杠上开花额外加一番 */
+  gangKai?: boolean;
+  /** 胡牌者已完成的杠数 */
+  kongCount?: number;
 }
 
 export interface WinScore {
@@ -192,14 +203,21 @@ export function evaluateHand(
 }
 
 /** 加上过程番，得到最终番数与分数 */
-export function scoreWin(value: HandValue, ctx: WinContext, baseScore: number): WinScore {
+export function scoreWin(
+  value: HandValue,
+  ctx: WinContext,
+  baseScore: number,
+  kongOptions: KongFanOptions = {},
+): WinScore {
   const items: FanItem[] = value.patterns.map((id, i) => ({
     id,
     fan: i === 0 ? value.patternFan : 0,
   }));
   if (value.roots > 0) items.push({ id: 'gen', fan: value.roots });
   if (value.jingoudiao) items.push({ id: 'jingoudiao', fan: 1 });
-  if (ctx.afterKong && ctx.selfDrawn) items.push({ id: 'gangshanghua', fan: 1 });
+  const kongFan = kongOptions.oneGangOneFan === false ? 0 : (kongOptions.kongCount ?? 0);
+  if (kongFan > 0) items.push({ id: 'gangfan', fan: kongFan });
+  if (ctx.afterKong && ctx.selfDrawn && kongOptions.gangKai !== false) items.push({ id: 'gangshanghua', fan: 1 });
   if (ctx.afterKong && !ctx.selfDrawn && !ctx.robbing) items.push({ id: 'gangshangpao', fan: 1 });
   if (ctx.robbing) items.push({ id: 'qianggang', fan: 1 });
   if (ctx.haidi && ctx.selfDrawn) items.push({ id: 'haidi', fan: 1 });

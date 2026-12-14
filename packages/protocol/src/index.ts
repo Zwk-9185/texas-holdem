@@ -116,7 +116,7 @@ export function cleanPlayerName(input: unknown): string {
 
 export type ClientMessage =
   | { t: 'hello'; token: string; name: string; avatar?: string; v: number }
-  | { t: 'create'; gameId: string; options?: Record<string, unknown>; seats?: number }
+  | { t: 'create'; gameId: string; options?: Record<string, unknown>; seats?: number; mode?: 'local' | 'online' }
   | { t: 'join'; code: string }
   | { t: 'leave'; mode?: 'away' | 'quit' }
   | { t: 'return' }

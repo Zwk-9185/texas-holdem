@@ -223,6 +223,7 @@ class OnlineClient {
           you: m.you,
           game: sameMatch ? this.state.game : null,
           chat: sameRoom ? this.state.chat : [],
+          error: null,
         });
         break;
       }

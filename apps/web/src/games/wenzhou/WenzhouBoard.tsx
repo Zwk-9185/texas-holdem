@@ -1,21 +1,67 @@
-import { wz } from '@park/engine';
+import { useState } from 'react';
+import type { mj as MJ } from '@park/engine';
+import { MahjongTile } from '../../components/MahjongTile';
 import type { GameController } from '../../lib/controller';
+import './wenzhou.css';
 
-type Ctl = GameController<wz.WzView, wz.WzAction>;
-const honors = ['东','南','西','北','中','发','白'];
-function label(t:number) { return t<27 ? `${'一二三四五六七八九'[t%9]}${['万','筒','条'][Math.floor(t/9)]}` : honors[t-27]; }
-export default function WenzhouBoard({ctl}:{ctl:Ctl}) {
-  const v=ctl.view; if(!v)return null;
-  const myTurn=ctl.seat===v.turn;
-  const ranking=[...v.scores].map((score,seat)=>({score,seat})).sort((a,b)=>b.score-a.score);
-  return <main className="mj-table">
-    <header className="mj-table__top"><strong>温州麻将</strong><span>财神：{label(v.wild)} · 牌墙 {v.wall} 张</span><span>庄家：{ctl.players[v.dealer]?.name??'东'}</span></header>
-    <section className="mj-table__center"><div>得分：{v.scores.map((x,i)=><span key={i}> {ctl.players[i]?.name??`玩家${i+1}`} {x}</span>)}</div>
-      <div className="wz-discard">{v.discards.map((d,i)=><span key={i} title={ctl.players[d.seat]?.name}>{label(d.tile)}</span>)}</div>
-      <p>{v.phase==='roundOver'||v.phase==='matchOver'?v.result:myTurn?(v.drawn===null?'请摸牌':'请打牌'): `等待 ${ctl.players[v.turn]?.name??'玩家'} 行动`}</p>
-      {v.phase==='matchOver'&&<ol aria-label="最终排行榜">{ranking.map(({score,seat})=><li key={seat}>{ctl.players[seat]?.name??`玩家${seat+1}`}：{score} 分</li>)}</ol>}
+type Ctl = GameController<import('@park/engine').wz.WzView, import('@park/engine').wz.WzAction>;
+type Action = import('@park/engine').wz.WzAction;
+const honor = ['东', '南', '西', '北', '中', '发', '白'];
+const num = '一二三四五六七八九';
+function face(tile: number): Pick<MJ.Tile, 'id' | 'suit' | 'rank'> {
+  return { id: tile, suit: tile < 9 ? 'wan' : tile < 18 ? 'tong' : 'tiao', rank: tile < 27 ? tile % 9 + 1 : 1 };
+}
+function Tile({ id, wild, small = false }: { id: number; wild?: number; small?: boolean }) {
+  return <span className={`wz-tilewrap ${small ? 'is-small' : ''} ${id === wild ? 'is-wild' : ''}`}>
+    <MahjongTile tile={face(id)} w={small ? 'var(--wz-small)' : 'var(--wz-tile)'} />
+    {id >= 27 && <b className="wz-honor">{honor[id - 27]}</b>}
+    {id === wild && <i className="wz-wildmark">财</i>}
+  </span>;
+}
+function actionName(a: Action) {
+  if (a.type === 'ready') return '准备下一盘';
+  if (a.type === 'draw') return '摸牌';
+  if (a.type === 'hu') return '胡';
+  if (a.type === 'pass') return '过';
+  if (a.type === 'peng') return '碰';
+  if (a.type === 'chi') return `吃 ${a.tiles.map((t) => `${num[t % 9]}${['万','筒','条'][Math.floor(t / 9)]}`).join('、')}`;
+  if (a.type === 'discard') return '出牌';
+  return `${a.mode === 'an' ? '暗' : a.mode === 'bu' ? '补' : '明'}杠`;
+}
+
+export default function WenzhouBoard({ ctl }: { ctl: Ctl }) {
+  const v = ctl.view;
+  const [selected, setSelected] = useState<number | null>(null);
+  if (!v) return null;
+  const me = ctl.seat ?? 0;
+  const at = (offset: number) => (me + offset + 4) % 4;
+  const legalDiscard = new Set(v.actions.filter((a): a is Extract<Action, {type:'discard'}> => a.type === 'discard').map(a => a.tile));
+  const melds = (seat: number) => v.melds.filter(m => m.seat === seat);
+  const actions = v.actions.filter(a => a.type !== 'discard');
+  const phaseEnded = v.phase === 'roundOver' || v.phase === 'matchOver';
+  const otherHandCount = (seat: number) => Math.max(0, (seat === v.turn && v.drawn !== null ? 17 : 16) - melds(seat).reduce((n,m) => n + (m.type === 'chi' || m.type === 'peng' || m.type === 'ming' ? 3 : 4), 0));
+  const seatView = (seat: number, place: string) => <section className={`wz-seat is-${place} ${seat === v.turn ? 'is-turn' : ''}`} key={seat}>
+    <div className="wz-seathead"><strong>{ctl.players[seat]?.name ?? `玩家${seat + 1}`}</strong><span>{v.scores[seat]} 分{seat === v.dealer ? ' · 庄' : ''}{seat === v.turn ? ' · 行动中' : ''}</span></div>
+    {seat !== me && <div className="wz-backs">{Array.from({length: otherHandCount(seat)}, (_,i) => <MahjongTile key={i} faceDown w="var(--wz-small)" />)}</div>}
+    {melds(seat).length > 0 && <div className="wz-melds">{melds(seat).map((m,i)=><div className="wz-meld" key={i}>{m.tiles.map((t,j)=><Tile key={j} id={t} wild={v.wild} small />)}<small>{m.type === 'an' ? '暗杠' : m.type === 'bu' ? '补杠' : m.type === 'ming' ? '明杠' : m.type === 'peng' ? '碰' : '吃'}</small></div>)}</div>}
+  </section>;
+  const latest = v.discards.at(-1);
+  return <main className="wz-board">
+    <header className="wz-top"><div><b>温州麻将</b><span>财神牌桌</span></div><span>财神 <Tile id={v.wild} wild={v.wild} small /></span><span>牌墙余 {v.wall}</span></header>
+    <div className="wz-stage">
+      {seatView(at(2), 'top')}{seatView(at(3), 'left')}{seatView(at(1), 'right')}
+      <section className="wz-center">
+        <div className="wz-centerinfo"><span>庄家：{ctl.players[v.dealer]?.name ?? `玩家${v.dealer + 1}`}</span><span>{v.turn === me ? '轮到你' : `轮到 ${ctl.players[v.turn]?.name ?? '玩家'}`}</span><span>财神 <Tile id={v.wild} wild={v.wild} small /></span><span>牌墙 {v.wall} 张</span></div>
+        <div className="wz-rivers">{v.discards.map((d,i)=><span className={`wz-discard ${i === v.discards.length - 1 ? 'is-latest' : ''}`} key={i}><Tile id={d.tile} wild={v.wild} small /><em>{ctl.players[d.seat]?.name?.slice(0,3) ?? `P${d.seat+1}`}</em></span>)}</div>
+        {latest && <div className="wz-last">最近弃牌：{ctl.players[latest.seat]?.name ?? '玩家'} <Tile id={latest.tile} wild={v.wild} small /></div>}
+      </section>
+      {seatView(me, 'bottom')}
+    </div>
+    <div className="wz-ownmelds">{melds(me).map((m,i)=><div className="wz-meld" key={i}>{m.tiles.map((t,j)=><Tile key={j} id={t} wild={v.wild} small />)}<small>{m.type === 'an' ? '暗杠' : m.type === 'bu' ? '补杠' : m.type === 'ming' ? '明杠' : m.type === 'peng' ? '碰' : '吃'}</small></div>)}</div>
+    <section className="wz-handarea"><div className="wz-handlabel">我的手牌 · {v.hand.length} 张{v.listening.length > 0 && <span>听牌：{v.listening.map(t => t >= 27 ? honor[t-27] : `${num[t%9]}${['万','筒','条'][Math.floor(t/9)]}`).join('、')}</span>}</div>
+      <div className="wz-hand">{v.hand.map((t,i)=>{const enabled=legalDiscard.has(t);return <button type="button" key={`${t}-${i}`} className={`wz-handtile ${selected===i?'is-selected':''} ${!enabled?'is-disabled':''}`} disabled={!enabled} aria-label={`打出${t>=27?honor[t-27]:`${num[t%9]}${['万','筒','条'][Math.floor(t/9)]}`}`} onClick={()=>{ if(selected===i) { ctl.act({type:'discard',tile:t}); setSelected(null); } else setSelected(i); }}><Tile id={t} wild={v.wild} /></button>})}</div>
     </section>
-    <section className="wz-hand">{v.hand.map((t,i)=><button key={`${t}-${i}`} disabled={!v.actions.some(a=>a.type==='discard'&&a.tile===t)} onClick={()=>ctl.act({type:'discard',tile:t})}>{label(t)}</button>)}</section>
-    <footer className="wz-actions">{v.actions.map((a,i)=><button key={`${a.type}-${i}`} onClick={()=>ctl.act(a)}>{a.type==='ready'?'准备下一盘':a.type==='draw'?'摸牌':a.type==='hu'?'胡牌':a.type==='pass'?'过':a.type==='peng'?'碰':a.type==='gang'?`${a.mode==='an'?'暗':a.mode==='bu'?'补':'明'}杠`:a.type==='chi'?`吃 ${label(a.tiles[0])}${label(a.tiles[1])}`:''}</button>)}{v.listening.length>0&&<span>听：{v.listening.map(label).join('、')}</span>}{ctl.mode==='online'&&<button onClick={()=>ctl.leave('away')}>暂离</button>}</footer>
+    <footer className="wz-controls">{actions.map((a,i)=><button key={`${a.type}-${i}`} className={a.type==='hu'?'is-hu':a.type==='ready'?'is-ready':''} onClick={()=>ctl.act(a)}>{actionName(a)}</button>)}{ctl.mode==='online'&&<button className="is-away" onClick={()=>ctl.leave('away')}>暂离</button>}{!actions.length && !phaseEnded && <span className="wz-status">{v.turn===me ? (v.drawn===null?'等待摸牌':'选择可打出的牌') : `等待 ${ctl.players[v.turn]?.name ?? '玩家'} 行动`}</span>}</footer>
+    {phaseEnded && <div className="wz-result"><section><b>{v.phase==='matchOver'?'本场结束':'本盘结算'}</b><p>{v.result || '流局'}</p><ol>{[...v.scores].map((score,seat)=>({score,seat})).sort((a,b)=>b.score-a.score).map(({score,seat})=><li key={seat}>{ctl.players[seat]?.name ?? `玩家${seat+1}`}：{score} 分{seat===v.dealer?' · 庄家':''}</li>)}</ol></section></div>}
   </main>;
 }

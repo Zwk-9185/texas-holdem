@@ -443,6 +443,8 @@ export class Hub {
         if (!['texas', 'wenzhou', 'sichuan'].includes(String(msg.gameId))) return this.error(c, '此版本暂不支持该玩法');
         const def = getGame(String(msg.gameId));
         if (!def) return this.error(c, '未知玩法');
+        if (msg.mode === 'local' && def.meta.category === 'mahjong')
+          return this.error(c, '麻将仅支持联机房间');
         if (room) this.leave(c, room);
         const seatCount = Math.max(
           def.meta.minPlayers,

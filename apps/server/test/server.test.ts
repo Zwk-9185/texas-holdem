@@ -75,6 +75,36 @@ class TestClient {
 }
 
 describe('联机服务器', () => {
+  it('拒绝麻将单人创建协议，同时允许麻将联机房与房内补电脑', async () => {
+    const c = new TestClient();
+    await c.opened;
+    c.send({ t: 'hello', token: 'token-mahjong-create', name: '麻将玩家', v: PROTOCOL_VERSION });
+    await c.wait('welcome');
+
+    c.send({ t: 'create', gameId: 'wenzhou', mode: 'local' });
+    expect((await c.wait('error')).message).toContain('麻将仅支持联机');
+
+    c.send({ t: 'create', gameId: 'wenzhou', seats: 4, mode: 'online' });
+    const room = await c.wait('room');
+    c.send({ t: 'bot', seat: 1, add: true });
+    const filled = await c.wait('room', (m) => m.room.seats[1].kind === 'bot');
+    expect(filled.room.code).toBe(room.room.code);
+    c.close();
+  });
+
+  it('四川麻将联机建房返回 room 协议与默认房规', async () => {
+    const c = new TestClient();
+    await c.opened;
+    c.send({ t: 'hello', token: 'token-sichuan-create', name: '川麻玩家', v: PROTOCOL_VERSION });
+    await c.wait('welcome');
+    c.send({ t: 'create', gameId: 'sichuan', seats: 4, options: { oneGangOneFan: false } });
+    const created = await c.wait('room');
+    expect(created.room.gameId).toBe('sichuan');
+    expect(created.room.seats[0].kind).toBe('human');
+    expect(created.room.options).toMatchObject({ oneGangOneFan: false, gangKai: true });
+    c.close();
+  });
+
   it('创建房间、加入、补电脑并开局', async () => {
     const a = new TestClient();
     const b = new TestClient();

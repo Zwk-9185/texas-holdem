@@ -111,6 +111,26 @@ describe('川麻 · 牌与牌型', () => {
     expect(s.points).toBe(4);
   });
 
+  it('一杠一翻按杠数加番，关闭杠开后杠上花不加番', () => {
+    const v = value('12345678934511m')!;
+    const kongFan = scoreWin(v, NO_CTX, 1, { oneGangOneFan: true, kongCount: 2 });
+    expect(kongFan.items.find((item) => item.id === 'gangfan')?.fan).toBe(2);
+    expect(kongFan.fanRaw).toBe(5);
+
+    const gangKaiOff = scoreWin(
+      v,
+      { ...NO_CTX, afterKong: true },
+      1,
+      { gangKai: false, oneGangOneFan: false, kongCount: 0 },
+    );
+    expect(gangKaiOff.items.some((item) => item.id === 'gangshanghua')).toBe(false);
+    expect(gangKaiOff.fanRaw).toBe(3);
+
+    const defaults = sichuan.defaultOptions;
+    expect(defaults.oneGangOneFan).toBe(true);
+    expect(defaults.gangKai).toBe(true);
+  });
+
   it('例子 G：清七对优先于标准型清一色', () => {
     const v = value('11223344556677m')!;
     expect(v.skeleton).toBe('qidui');
@@ -435,6 +455,8 @@ describe('川麻 · 整局模拟', () => {
           exchange: seed % 3 !== 0,
           dingque: true,
           jingoudiao: seed % 2 === 0,
+          oneGangOneFan: true,
+          gangKai: true,
           rounds: 3,
           chips: 0,
         },

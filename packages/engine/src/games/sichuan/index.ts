@@ -39,6 +39,8 @@ export interface ScOptions {
   exchange: boolean;
   dingque: boolean;
   jingoudiao: boolean;
+  oneGangOneFan: boolean;
+  gangKai: boolean;
   /** 盘数，0 为不限 */
   rounds: number;
   /** 每人初始筹码，0 为不启用；启用后有人输光（≤ 0）即结束整场 */
@@ -303,6 +305,14 @@ function winValue(state: ScState, p: ScPlayer, extra: Tile | null) {
   return evaluateHand(countKinds(tiles), meldShapes(p), { jingoudiao: state.options.jingoudiao });
 }
 
+function winKongOptions(state: ScState, p: ScPlayer) {
+  return {
+    oneGangOneFan: state.options.oneGangOneFan,
+    gangKai: state.options.gangKai,
+    kongCount: p.melds.filter((m) => m.type === 'kong').length,
+  };
+}
+
 function deal(state: ScState): void {
   const rng = new Rng(state.rng);
   const wall = rng.shuffle(createTiles());
@@ -520,6 +530,7 @@ function ronWins(
         dihu: false,
       },
       state.options.baseScore,
+      winKongOptions(state, p),
     );
     p.won = { seat: s, group, selfDrawn: false, tile, from: supplier, score };
     addLedger(state, supplier, s, score.points, 'pay.dianpao');
@@ -917,7 +928,7 @@ export function applyInPlace(state: ScState, seat: Seat, raw: ScAction): ScState
         tianhu,
         dihu: state.dihuChance,
       };
-      const score = scoreWin(value, ctx, state.options.baseScore);
+      const score = scoreWin(value, ctx, state.options.baseScore, winKongOptions(state, p));
       const tile = p.hand.find((t) => t.id === state.drawnThisTurn) ?? p.hand[p.hand.length - 1];
       const group = ++state.groups;
       p.won = { seat, group, selfDrawn: true, tile, from: null, score };
@@ -1007,14 +1018,14 @@ export const sichuan: GameDefinition<ScState, ScAction, ScView, ScOptions> = {
       '开局换三张（可关）：每人交出同一花色的三张，方向在选牌前公布。随后定缺：每人选一门花色，手上有缺门时只能先打缺门，且不能碰、杠、胡。',
       '胡牌：4 个面子 + 1 将，或七对；手牌最多两门花色、不含缺门。胡 > 杠 > 碰，一张牌可以多人同时胡（一炮多响）。',
       '一家胡牌（自摸或点炮）立即结束本局；一炮多响时所有胡家同时结算。',
-      '番型取最高不叠加：平胡 1、对对胡 2、清一色 / 暗七对 / 全幺九 3、清对 / 将对 / 清七对 / 龙七对 / 清幺九 4；另加根（四张相同）、杠上花、杠上炮、抢杠、海底捞月 各 +1，天胡 / 地胡 +4。自摸不加番。',
+      '番型取最高不叠加：平胡 1、对对胡 2、清一色 / 暗七对 / 全幺九 3、清对 / 将对 / 清七对 / 龙七对 / 清幺九 4；另加根（四张相同）、一杠一翻（可关）、杠上花（可关）、杠上炮、抢杠、海底捞月各 +1，天胡 / 地胡 +4。自摸不加番。',
       '分数 = 底分 × 2^(番 − 1)，5 番封顶。自摸由未胡的每家各付一份，点炮只由点炮者付。',
       '刮风下雨：暗杠每家付 2，直杠点杠者付 2，巴杠每家付 1（仅当第四张是本回合刚摸到的「及时雨」）。杠上炮时杠分转给胡牌者（呼叫转移）。',
       '过水：能胡却没胡，在下次摸牌前不能胡别人打出的牌。牌墙只剩 4 张及以下时，能胡必须胡。',
       '流局查账：三门花色未打缺的是花猪，向其他人各赔 5 番封顶分；未听牌的向听牌者按其最大番赔付（查大叫）；未听牌者退还杠分（退税）。',
     ],
   },
-  defaultOptions: { baseScore: 1, exchange: true, dingque: true, jingoudiao: false, rounds: 8, chips: 0 },
+  defaultOptions: { baseScore: 1, exchange: true, dingque: true, jingoudiao: false, oneGangOneFan: true, gangKai: true, rounds: 8, chips: 0 },
   optionFields: [
     {
       key: 'baseScore',
@@ -1052,6 +1063,8 @@ export const sichuan: GameDefinition<ScState, ScAction, ScView, ScOptions> = {
     { key: 'exchange', label: '换三张', type: 'toggle' },
     { key: 'dingque', label: '定缺', type: 'toggle' },
     { key: 'jingoudiao', label: '金钩钓', hint: '单钓将且其余全是碰杠时 +1 番', type: 'toggle' },
+    { key: 'oneGangOneFan', label: '一杠一翻', hint: '每有一组杠，胡牌时 +1 番', type: 'toggle' },
+    { key: 'gangKai', label: '杠开', hint: '杠上开花 +1 番', type: 'toggle' },
   ],
 
   setup({ options, seed }) {

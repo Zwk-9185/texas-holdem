@@ -67,7 +67,7 @@ function view(o: Opts): sc.ScView {
     seat: 0,
     phase: 'play',
     round: 1,
-    options: { baseScore: 1, exchange: true, dingque: true, jingoudiao: false, rounds: 8, chips: 0 },
+    options: { baseScore: 1, exchange: true, dingque: true, jingoudiao: false, oneGangOneFan: true, gangKai: true, rounds: 8, chips: 0 },
     dealer: 0,
     wallCount: o.wall ?? 40,
     turn: o.window ? o.window.from : 0,

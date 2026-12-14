@@ -69,6 +69,12 @@ export function OnlineRoom({ code }: { code: string }) {
               返回大厅
             </Button>
           </>
+        ) : net.error ? (
+          <>
+            <h2>无法创建或进入房间</h2>
+            <p>{net.error.message}</p>
+            <Button variant="primary" onClick={() => navigate('/')}>返回大厅</Button>
+          </>
         ) : (
           <>
             <div className="spinner" />

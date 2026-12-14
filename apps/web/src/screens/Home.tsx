@@ -93,9 +93,11 @@ function GameTile({
         </div>
         <p className="gtile__tagline">{def.meta.tagline}</p>
         <div className="gtile__actions">
-          <Button variant="primary" size="sm" onClick={() => onPick('local')}>
-            <Play size={14} /> 单人
-          </Button>
+          {def.meta.category !== 'mahjong' && (
+            <Button variant="primary" size="sm" onClick={() => onPick('local')}>
+              <Play size={14} /> 单人
+            </Button>
+          )}
           <Button size="sm" onClick={() => onPick('online')}>
             <Users size={14} /> 联机
           </Button>
