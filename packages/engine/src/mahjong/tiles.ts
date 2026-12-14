@@ -14,7 +14,7 @@ export interface Tile {
 }
 
 export const MJ_SUITS: readonly MjSuit[] = ['wan', 'tiao', 'tong'];
-export const MJ_SUIT_LABEL: Record<MjSuit, string> = { wan: '万', tiao: '条', tong: '筒' };
+export const MJ_SUIT_LABEL: Record<MjSuit, string> = { wan: '萬', tiao: '條', tong: '筒' };
 export const KINDS = 27;
 
 export function tileOf(id: number): Tile {

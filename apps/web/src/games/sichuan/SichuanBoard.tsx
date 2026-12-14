@@ -18,8 +18,8 @@ import './sichuan.css';
 type Ctl = GameController<sc.ScView, sc.ScAction>;
 type Tile = MJ.Tile;
 
-const WIND = ['东', '南', '西', '北'];
-const SUIT_CN: Record<MJ.MjSuit, string> = { wan: '万', tiao: '条', tong: '筒' };
+const WIND = ['東', '南', '西', '北'];
+const SUIT_CN: Record<MJ.MjSuit, string> = { wan: '萬', tiao: '條', tong: '筒' };
 const DIR_TEXT: Record<sc.ExchangeDir, string> = {
   next: '换给下家',
   prev: '换给上家',

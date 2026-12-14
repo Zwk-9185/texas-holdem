@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { mj, sc } from '../src';
 import { Rng, mj as M, sc as S, sichuan } from '../src';
 
-/** 「123m456m789s」→ 牌（m 万、s 条、p 筒），同种牌自动用不同的副本 id */
+/** 「123m456m789s」→ 牌（m 萬、s 條、p 筒），同种牌自动用不同的副本 id */
 function tiles(spec: string, used = new Map<number, number>()): mj.Tile[] {
   const out: mj.Tile[] = [];
   for (const [, digits, suit] of spec.matchAll(/(\d+)([msp])/g)) {
@@ -98,19 +98,19 @@ describe('麻将导师：出牌', () => {
     const v = view({ hand: '123m456m57m789s22s1s' });
     const c = S.coachSichuan(v);
     expect(c.stage).toBe('discard');
-    expect(name(v, c.advice.tiles[0])).toBe('1条');
+    expect(name(v, c.advice.tiles[0])).toBe('1條');
     expect(c.options[0].shanten).toBe(0);
-    // 4567 万：听 3 万、6 万
-    expect(c.options[0].waits.map((w) => M.kindName(w.kind))).toEqual(['3万', '6万']);
-    expect(c.points[0]).toContain('听 3万');
+    // 4567 萬：听 3 萬、6 萬
+    expect(c.options[0].waits.map((w) => M.kindName(w.kind))).toEqual(['3萬', '6萬']);
+    expect(c.points[0]).toContain('听 3萬');
   });
 
-  it('打掉多余的一张就听三面：23456 万听 1、4、7 万', () => {
+  it('打掉多余的一张就听三面：23456 萬听 1、4、7 萬', () => {
     const v = view({ hand: '23m9m456m789s222s55s' });
     const c = S.coachSichuan(v);
-    expect(name(v, c.advice.tiles[0])).toBe('9万');
-    expect(c.options[0].waits.map((w) => M.kindName(w.kind))).toEqual(['1万', '4万', '7万']);
-    // 4 万自己手里有一张
+    expect(name(v, c.advice.tiles[0])).toBe('9萬');
+    expect(c.options[0].waits.map((w) => M.kindName(w.kind))).toEqual(['1萬', '4萬', '7萬']);
+    // 4 萬自己手里有一张
     expect(c.options[0].waits.map((w) => w.left)).toEqual([4, 3, 4]);
   });
 
@@ -125,9 +125,9 @@ describe('麻将导师：出牌', () => {
   it('评价玩家选中的牌：退向听要指出来', () => {
     const v = view({ hand: '123m456m57m789s22s1s' });
     const c = S.coachSichuan(v);
-    const bad = v.hand.find((t) => M.tileName(t) === '5万')!;
+    const bad = v.hand.find((t) => M.tileName(t) === '5萬')!;
     const j = S.coachSelected(v, c, [bad.id]);
-    // v2 按期望差分档：推荐的 1 条约 1.72 分，5 万约 1.34 分，只差 0.38 底，属于 good；
+    // v2 按期望差分档：推荐的 1 條约 1.72 分，5 萬约 1.34 分，只差 0.38 底，属于 good；
     // 文案仍要指出「退成一向听」。（2026-11-20 经确认，原为 bad）
     expect(j?.tone).toBe('good');
     expect(j?.text).toContain('退成');
@@ -136,7 +136,7 @@ describe('麻将导师：出牌', () => {
   });
 
   it('对手缺的那门对他绝对安全', () => {
-    // 三家都打了十张牌，可能已经听牌；三家都缺条
+    // 三家都打了十张牌，可能已经听牌；三家都缺條
     const v = view({
       hand: '123m456m57m789s22s1s',
       opps: [
@@ -168,7 +168,7 @@ describe('麻将导师：碰杠胡', () => {
   });
 
   it('碰了能更快听牌：建议碰', () => {
-    // 碰 9 条后打掉 1 万就听牌
+    // 碰 9 條后打掉 1 萬就听牌
     const v = view({
       hand: '123m456m78s99s1m55s',
       window: { tile: '9s', from: 1, peng: true },
@@ -243,17 +243,17 @@ describe('麻将导师 v2：期望得分', () => {
     const many = S.coachSichuan(view({ hand, wall: 52 }));
     const few = S.coachSichuan(view({ hand, wall: 10 }));
     const v = view({ hand });
-    expect(name(v, many.advice.tiles[0])).toBe('3条');
-    expect(many.options[0].route).toMatch(/^清一色·万/);
+    expect(name(v, many.advice.tiles[0])).toBe('3條');
+    expect(many.options[0].route).toMatch(/^清一色·萬/);
     expect(many.options[0].shanten).toBe(1);
-    expect(name(v, few.advice.tiles[0])).toBe('1万');
+    expect(name(v, few.advice.tiles[0])).toBe('1萬');
     expect(few.options[0].route).toBe('平胡');
     const flushInFew = few.options.find((o) => o.kind === many.options[0].kind)!;
     expect(few.options[0].ukeire).toBeGreaterThan(flushInFew.ukeire);
   });
 
   it('听牌选择：听 3 张的清一色比听 8 张的平胡值钱（牌墙还多时）', () => {
-    // 同一桌面（看得见的牌由这手 14 张决定）：5 万已见一张，3 条、6 条都没见过
+    // 同一桌面（看得见的牌由这手 14 张决定）：5 萬已见一张，3 條、6 條都没见过
     const v = view({ hand: '111m123m789m99m46m5m', wall: 52 });
     const flush = S.coachEvalHand(v, tiles('123m456m789m22m46m'));
     const wide = S.coachEvalHand(v, tiles('123m789m22m456s45s'));
@@ -266,7 +266,7 @@ describe('麻将导师 v2：期望得分', () => {
   });
 
   it('巴杠：第四张不是这回合刚摸的，不收钱，文案也不说每家付', () => {
-    // 已碰 5 万（副本 1–3），手里还有第 4 张（副本 0）
+    // 已碰 5 萬（副本 1–3），手里还有第 4 张（副本 0）
     const v = view({ hand: '123m789m22s456s5m79s' });
     const pung = [1, 2, 3].map((c) => M.tileOf(4 * 4 + c));
     v.players[0].melds = [{ type: 'pung', kind: 4, tiles: pung, from: 1 }];
@@ -283,7 +283,7 @@ describe('麻将导师 v2：期望得分', () => {
     expect(timely.text).toContain('每家付你 1 分');
   });
 
-  it('防守：下家疑似清一色万且多半听牌、我还两向听时，弃和并且不打万子', () => {
+  it('防守：下家疑似清一色萬且多半听牌、我还两向听时，弃和并且不打萬子', () => {
     const v = view({
       hand: '1379m12478s299s',
       opps: [

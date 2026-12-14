@@ -68,4 +68,12 @@ describe('温州麻将胡牌判定', () => {
     expect(wenzhou.validate(s,1,{type:'peng'})).toBeNull();
     expect(wenzhou.validate(s,1,{type:'gang',mode:'ming',tile:0})).toBeNull();
   });
+  it('白板副财神可以打出并停止作为副财神；财神本体仍不可打出', () => {
+    const s=wenzhou.setup({players:[],options:{...wenzhou.defaultOptions,windRule:false},seed:4});
+    s.wild=5;s.turn=0;s.phase='play';s.drawn=0;s.hands[0]=[5,33,0,1,2,3,4,6,7,8,9,10,11,12,13,14,15];
+    expect(wenzhou.validate(s,0,{type:'discard',tile:5})).toBe('不能打出这张牌（财神或风牌限制）');
+    expect(wenzhou.validate(s,0,{type:'discard',tile:33})).toBeNull();
+    expect(wenzhou.view(s,0).actions).toContainEqual({type:'discard',tile:33});
+    expect(isWenzhouHu([0,1,3,4,5,6,7,8,9,10,11,18,19,20,27,27,33],33)).toBe(true);
+  });
 });

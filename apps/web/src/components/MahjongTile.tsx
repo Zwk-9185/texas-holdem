@@ -277,6 +277,10 @@ export function TileFace({ tile }: { tile: Pick<mj.Tile, 'suit' | 'rank'> }) {
   );
 }
 
+function HonorFace({ honor }: { honor: string }) {
+  return <svg viewBox="0 0 60 80" className="mjtile__svg" aria-hidden="true"><text x={30} y={51} textAnchor="middle" fontFamily="var(--font-display)" fontWeight="700" fontSize={honor === '白' ? 34 : 38} fill={honor === '發' ? GREEN : honor === '中' ? RED : INK}>{honor}</text></svg>;
+}
+
 export interface MahjongTileProps extends HTMLAttributes<HTMLDivElement> {
   tile?: Pick<mj.Tile, 'id' | 'suit' | 'rank'> | null;
   w?: string;
@@ -286,9 +290,11 @@ export interface MahjongTileProps extends HTMLAttributes<HTMLDivElement> {
   highlight?: boolean;
   /** 定缺花色标记 */
   que?: boolean;
+  /** 温州麻将字牌面：東南西北中發白 */
+  honor?: string;
 }
 
-const SUIT_LABEL: Record<string, string> = { wan: '万', tiao: '条', tong: '筒' };
+const SUIT_LABEL: Record<string, string> = { wan: '萬', tiao: '條', tong: '筒' };
 
 export const MahjongTile = memo(function MahjongTile({
   tile,
@@ -298,6 +304,7 @@ export const MahjongTile = memo(function MahjongTile({
   dim,
   highlight,
   que,
+  honor,
   className = '',
   style,
   ...rest
@@ -313,10 +320,10 @@ export const MahjongTile = memo(function MahjongTile({
     .filter(Boolean)
     .join(' ');
   const s = { '--w': w, ...style } as CSSProperties;
-  const label = tile && !faceDown ? `${tile.rank}${SUIT_LABEL[tile.suit]}` : '牌背';
+  const label = !faceDown && honor ? honor : tile && !faceDown ? `${tile.rank}${SUIT_LABEL[tile.suit]}` : '牌背';
   return (
     <div className={cls} style={s} role="img" aria-label={label} {...rest}>
-      {tile && !faceDown && <TileFace tile={tile} />}
+      {honor && !faceDown ? <HonorFace honor={honor} /> : tile && !faceDown && <TileFace tile={tile} />}
       {que && <span className="mjtile__que">缺</span>}
     </div>
   );
