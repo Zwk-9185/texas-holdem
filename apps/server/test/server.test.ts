@@ -75,6 +75,55 @@ class TestClient {
 }
 
 describe('联机服务器', () => {
+  it('welcome 下发统计；德州结算只计一次且净输赢正确', async () => {
+    const c = new TestClient();
+    await c.opened;
+    const token = 'stats-texas-player-aaaaaaaa';
+    c.send({ t: 'hello', token, name: '记账玩家', v: PROTOCOL_VERSION });
+    const welcome = await c.wait('welcome');
+    expect(welcome.stats.total).toEqual({ net: 0, hands: 0 });
+    c.send({ t: 'create', gameId: 'texas', seats: 2, options: { startingStack: 100 } });
+    const roomMsg = await c.wait('room');
+    c.send({ t: 'start' });
+    await c.wait('game');
+    const room = server.hub.rooms.get(roomMsg.room.code)! as unknown as {
+      table: { state: { phase: string; handNo: number; players: { hole: unknown[] }[]; result: unknown } };
+      syncLedger: () => void;
+    };
+    room.table.state.phase = 'handOver';
+    room.table.state.players[0].hole = [{}];
+    room.table.state.result = { handNo: 1, net: [37, -37] };
+    room.syncLedger();
+    room.syncLedger();
+    const update = await c.wait('stats');
+    expect(update.stats).toMatchObject({ total: { net: 37, hands: 1 }, games: { texas: { net: 37, hands: 1 } } });
+    c.close();
+  });
+
+  it('温州麻将按两盘结算快照差值计入跟风等盘中分数变化', async () => {
+    const c = new TestClient();
+    await c.opened;
+    c.send({ t: 'hello', token: 'stats-wenzhou-player-aaaaaaaa', name: '麻将记账', v: PROTOCOL_VERSION });
+    await c.wait('welcome');
+    c.send({ t: 'create', gameId: 'wenzhou', seats: 4 });
+    const made = await c.wait('room');
+    c.send({ t: 'start' });
+    await c.wait('game');
+    const room = server.hub.rooms.get(made.room.code)! as unknown as {
+      table: { state: { phase: string; handNo: number; scores: number[] } };
+      syncLedger: () => void;
+    };
+    room.table.state.phase = 'roundOver';
+    room.table.state.handNo = 2;
+    room.table.state.scores = [11, -3, -4, -4];
+    room.syncLedger();
+    const update = await c.wait('stats');
+    expect(update.stats).toMatchObject({ total: { net: 11, hands: 1 }, games: { wenzhou: { net: 11, hands: 1 } } });
+    room.syncLedger();
+    expect(server.hub.getStats('stats-wenzhou-player-aaaaaaaa').total.hands).toBe(1);
+    c.close();
+  });
+
   it('拒绝麻将单人创建协议，同时允许麻将联机房与房内补电脑', async () => {
     const c = new TestClient();
     await c.opened;

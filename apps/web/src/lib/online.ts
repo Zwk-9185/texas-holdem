@@ -2,6 +2,7 @@ import type {
   ChatMessage,
   ClientMessage,
   PlayLogLine,
+  PersonalStats,
   RoomSnapshot,
   ServerMessage,
 } from '@park/protocol';
@@ -25,6 +26,7 @@ export interface Emote {
 export interface OnlineState {
   status: OnlineStatus;
   playerId: string | null;
+  stats: PersonalStats | null;
   room: RoomSnapshot | null;
   you: { seat: number | null; isHost: boolean } | null;
   game: GameMessage | null;
@@ -46,6 +48,7 @@ const LOG_KEEP = 300;
 const initial: OnlineState = {
   status: 'idle',
   playerId: null,
+  stats: null,
   room: null,
   you: null,
   game: null,
@@ -213,7 +216,10 @@ class OnlineClient {
   private onMessage(m: ServerMessage) {
     switch (m.t) {
       case 'welcome':
-        this.patch({ playerId: m.playerId });
+        this.patch({ playerId: m.playerId, stats: m.stats });
+        break;
+      case 'stats':
+        this.patch({ stats: m.stats });
         break;
       case 'room': {
         const sameRoom = this.state.room?.code === m.room.code;

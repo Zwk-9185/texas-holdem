@@ -22,6 +22,7 @@ import {
   normalizeRoomCode,
 } from '@park/protocol';
 import { randomBytes } from 'node:crypto';
+import { StatsStore } from './stats';
 
 /** 一个连接到服务器的玩家（以 token 识别，断线重连后身份不变）。 */
 export interface Client {
@@ -50,6 +51,8 @@ export interface ServerConfig {
   /** 房间里没有在线真人多久后删除 */
   roomIdleMs: number;
   log?: (...args: unknown[]) => void;
+  /** Omit for in-memory stats (tests); production passes a durable path. */
+  statsPath?: string;
 }
 
 export const DEFAULT_CONFIG: ServerConfig = {
@@ -98,6 +101,9 @@ class Room {
   private carry = new Map<string, number>();
   private ledgerSeatIds: string[] = [];
   private lastHandNo = 0;
+  private countedSettlements = new Set<string>();
+  private scoreBaseline: number[] = [];
+  private settlementHumans: (string | null)[] = [];
 
   constructor(
     readonly hub: Hub,
@@ -250,6 +256,9 @@ class Room {
       return id;
     });
     this.status = 'playing';
+    const initial = this.table.state as { scores?: number[] };
+    this.scoreBaseline = [...(initial.scores ?? [])];
+    this.settlementHumans = this.seats.map((s) => s.kind === 'human' ? s.playerId! : null);
     this.unsubscribe = this.table.subscribe(() => {
       this.lastActive = Date.now();
       this.syncLedger();
@@ -271,8 +280,27 @@ class Room {
   }
 
   private syncLedger(): void {
-    const state = this.table?.state as { players?: { stack: number; bet: number; hole: unknown[] }[]; handNo?: number } | undefined;
-    if (!state?.players) return;
+    const state = this.table?.state as { players?: { stack: number; bet: number; hole: unknown[] }[]; handNo?: number; phase?: string; result?: { handNo?: number; net?: number[]; deltas?: number[] }; round?: number; scores?: number[] } | undefined;
+    if (!state) return;
+    const gameId = this.def.meta.id;
+    const settled = gameId === 'texas' ? ['handOver', 'gameOver'].includes(state.phase ?? '') && state.result?.net
+      : ['wenzhou', 'sichuan'].includes(gameId) && ['roundOver', 'matchOver'].includes(state.phase ?? '') && (gameId === 'sichuan' ? state.result?.deltas : state.scores);
+    const settleNo = gameId === 'texas' ? state.result?.handNo : gameId === 'wenzhou' ? (state.handNo ?? 1) - 1 : state.result && state.round;
+    const key = `${this.matchNo}:${settleNo}`;
+    if (settled && settleNo != null && !this.countedSettlements.has(key)) {
+      const amounts = gameId === 'texas' ? state.result!.net! : gameId === 'sichuan' ? state.result!.deltas! : state.scores!.map((score, i) => score - (this.scoreBaseline[i] ?? score));
+      this.countedSettlements.add(key);
+      this.settlementHumans.forEach((playerId, i) => {
+        if (!playerId) return;
+        const client = this.hub.clientById(playerId);
+        // Texas only counts seats actually dealt into this hand.
+        if (gameId === 'texas' && !state.players?.[i]?.hole?.length) return;
+        const updated = this.hub.addStats(playerId, gameId as 'texas' | 'wenzhou' | 'sichuan', Number(amounts[i] ?? 0));
+        client?.send?.({ t: 'stats', stats: updated });
+      });
+      if (gameId === 'wenzhou') this.scoreBaseline = [...state.scores!];
+    }
+    if (!state.players) return;
     if ((state.handNo ?? 0) > this.lastHandNo) {
       state.players.forEach((p, i) => {
         if (p.hole.length) {
@@ -307,8 +335,12 @@ export class Hub {
   private clientsByToken = new Map<string, Client>();
   private clientsById = new Map<string, Client>();
   rooms = new Map<string, Room>();
+  private statsStore: StatsStore;
 
-  constructor(readonly config: ServerConfig = DEFAULT_CONFIG) {}
+  constructor(readonly config: ServerConfig = DEFAULT_CONFIG) { this.statsStore = new StatsStore(config.statsPath, config.log); }
+
+  getStats(token: string) { return this.statsStore.get(token); }
+  addStats(id: string, game: 'texas' | 'wenzhou' | 'sichuan', net: number) { const c = this.clientsById.get(id); return c ? this.statsStore.add(c.token, game, net) : { total: { net: 0, hands: 0 }, games: {} }; }
 
   clientById(id: string): Client | undefined {
     return this.clientsById.get(id);
@@ -404,7 +436,7 @@ export class Hub {
       client.send({ t: 'error', message: '已在其他页面登录', code: 'replaced' });
     client.send = send;
     client.lastSeen = Date.now();
-    send({ t: 'welcome', playerId: client.id, name: client.name });
+    send({ t: 'welcome', playerId: client.id, name: client.name, stats: this.getStats(client.token) });
 
     const room = client.roomCode ? this.rooms.get(client.roomCode) : undefined;
     if (room) {

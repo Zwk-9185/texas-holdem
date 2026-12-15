@@ -12,6 +12,7 @@ import { Button, IconButton } from '../components/ui';
 import type { GameUI } from '../games';
 import { GAME_UIS } from '../games';
 import { clearSavedLocal, loadSavedLocal } from '../lib/controller';
+import { formatChips } from '../lib/format';
 import { online, useOnline } from '../lib/online';
 import { isNative } from '../lib/platform';
 import { navigate } from '../lib/router';
@@ -252,6 +253,22 @@ export function Home() {
           </div>
         </section>
       )}
+
+      <section className="record" aria-label="个人战绩">
+        <div className="record__summary">
+          <div><small>总输赢</small><strong className={net.stats ? net.stats.total.net >= 0 ? 'is-positive' : 'is-negative' : ''}>{net.stats ? `${net.stats.total.net > 0 ? '+' : net.stats.total.net < 0 ? '−' : ''}${formatChips(Math.abs(net.stats.total.net))} 筹码` : net.status === 'connecting' || net.status === 'reconnecting' ? '加载中…' : '—'}</strong></div>
+          <div><small>总手数</small><strong>{net.stats ? `${net.stats.total.hands} 手` : '—'}</strong></div>
+        </div>
+        {!net.stats || net.stats.total.hands === 0 ? <p className="record__empty">{net.status === 'connecting' || net.status === 'reconnecting' ? '正在读取战绩…' : '还没有战绩，打一局联机对局后这里会显示你的输赢'}</p> : (
+          <div className="record__games">
+            {([['texas', '德州扑克'], ['wenzhou', '温州麻将'], ['sichuan', '四川麻将']] as const).map(([id, name]) => {
+              const game = net.stats?.games[id];
+              return <div className="record__game" key={id}><span>{name}</span>{game ? <><strong className={game.net >= 0 ? 'is-positive' : 'is-negative'}>{game.net > 0 ? '+' : game.net < 0 ? '−' : ''}{formatChips(Math.abs(game.net))}</strong><span>{game.hands} 手</span></> : <span>未玩</span>}</div>;
+            })}
+          </div>
+        )}
+        <small className="record__note">战绩按当前浏览器身份统计，换设备或清缓存会重新计算</small>
+      </section>
 
       {groups.map((g) => (
         <section className="games-group" key={g.id}>

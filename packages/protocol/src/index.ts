@@ -28,6 +28,11 @@ export interface LeaderboardEntry {
   status?: 'away' | 'quit';
 }
 
+export interface PersonalStats {
+  total: { net: number; hands: number };
+  games: Partial<Record<'texas' | 'wenzhou' | 'sichuan', { net: number; hands: number; updatedAt: number }>>;
+}
+
 export type RoomStatus = 'waiting' | 'playing' | 'finished';
 
 export interface RoomSnapshot {
@@ -132,7 +137,8 @@ export type ClientMessage =
   | { t: 'ping' };
 
 export type ServerMessage =
-  | { t: 'welcome'; playerId: string; name: string }
+  | { t: 'welcome'; playerId: string; name: string; stats: PersonalStats }
+  | { t: 'stats'; stats: PersonalStats }
   | { t: 'room'; room: RoomSnapshot; you: { seat: number | null; isHost: boolean } }
   | {
       t: 'game';

@@ -1,4 +1,8 @@
 import { startServer } from './server';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const serverDir = fileURLToPath(new URL('.', import.meta.url));
 
 const port = Number(process.env.PORT) || 8787;
 const turnTimeoutMs = Number(process.env.TURN_TIMEOUT_MS) || 30_000;
@@ -9,6 +13,7 @@ const server = startServer({
   staticDir: process.env.STATIC_DIR,
   config: {
     turnTimeoutMs,
+    statsPath: process.env.STATS_PATH || resolve(serverDir, '../../../data/stats.json'),
     log: (...args) => console.log(new Date().toISOString(), ...args),
   },
 });
