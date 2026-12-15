@@ -3,6 +3,7 @@ import type { Card } from '../../core/cards';
 import { createDeck } from '../../core/cards';
 import { Rng } from '../../core/rng';
 import type { GameDefinition, Seat } from '../../core/types';
+import { SYSTEM_SEAT } from '../../core/types';
 import { txAiPrompt } from './ai';
 import { txBot } from './bot';
 import { bestFive, handName } from './evaluator';
@@ -22,11 +23,14 @@ export type TxAction =
   | { type: 'call' }
   | { type: 'raise'; to: number }
   | { type: 'allin' }
-  | { type: 'ready' };
+  | { type: 'ready' }
+  | { type: 'rebuy' }
+  | { type: 'advance' };
 
 export type TxActionTag = 'fold' | 'check' | 'call' | 'bet' | 'raise' | 'allin' | 'sb' | 'bb';
 
 export interface TxPlayer {
+  isBot: boolean;
   stack: number;
   bet: number;
   total: number;
@@ -40,7 +44,7 @@ export interface TxPlayer {
   lastAction: { tag: TxActionTag; amount?: number } | null;
 }
 
-export type TxStreet = 'preflop' | 'flop' | 'turn' | 'river' | 'showdown';
+export type TxStreet = 'preflop' | 'flop' | 'turn' | 'river' | 'runout' | 'showdown';
 
 export interface TxShownHand {
   seat: Seat;
@@ -62,7 +66,7 @@ export interface TxHandResult {
   board: Card[];
 }
 
-export type TxPhase = 'betting' | 'handOver' | 'gameOver';
+export type TxPhase = 'betting' | 'runout' | 'handOver' | 'gameOver';
 
 export interface TxState {
   options: TxOptions;
@@ -85,6 +89,7 @@ export interface TxState {
   result: TxHandResult | null;
   ready: boolean[];
   eliminated: Seat[];
+  runoutStage: 'flop' | 'turn' | 'river' | 'showdown' | null;
 }
 
 export interface TxViewPlayer {
@@ -96,6 +101,7 @@ export interface TxViewPlayer {
   inHand: boolean;
   lastAction: TxPlayer['lastAction'];
   hole: Card[] | null;
+  canRebuy: boolean;
 }
 
 export interface TxMyOptions {
@@ -234,6 +240,7 @@ function collectBets(state: TxState): void {
 
 /** 处理动作后的推进：一人独存、轮次结束、发下一街、摊牌。 */
 function settle(state: TxState): void {
+  if (state.phase === 'runout') return;
   const alive = state.players.filter(inHand);
   if (alive.length === 1) {
     collectBets(state);
@@ -249,6 +256,13 @@ function settle(state: TxState): void {
     }
     state.currentBet = 0;
     state.minRaise = state.bb;
+    const actorsBeforeDeal = state.players.filter(canAct);
+    if (actorsBeforeDeal.length < 2 && state.street !== 'river') {
+      state.phase = 'runout';
+      state.street = 'runout';
+      state.runoutStage = state.board.length === 0 ? 'flop' : state.board.length === 3 ? 'turn' : 'river';
+      return;
+    }
     if (state.street === 'preflop') {
       state.board.push(state.deck.pop()!, state.deck.pop()!, state.deck.pop()!);
       state.street = 'flop';
@@ -428,6 +442,7 @@ export const texas: GameDefinition<TxState, TxAction, TxView, TxOptions> = {
       street: 'preflop',
       players: players.map((p) => ({
         stack: options.startingStack,
+        isBot: p.isBot,
         bet: 0,
         total: 0,
         hole: [],
@@ -453,6 +468,7 @@ export const texas: GameDefinition<TxState, TxAction, TxView, TxOptions> = {
       result: null,
       ready: players.map(() => false),
       eliminated: [],
+      runoutStage: null,
     };
     state.rng = rng.state;
     startHand(state);
@@ -466,6 +482,13 @@ export const texas: GameDefinition<TxState, TxAction, TxView, TxOptions> = {
     return [];
   },
 
+  autoAdvance(state) {
+    if (state.phase === 'runout') return { delayMs: 1200, action: { type: 'advance' } as TxAction };
+    if (state.phase === 'handOver' && state.players.filter((p) => !p.out && !p.sittingOut).length >= 2)
+      return { delayMs: 6000, action: { type: 'advance' } as TxAction };
+    return null;
+  },
+
   leaveSeat(state, seat, mode = 'quit') {
     const next = clone(state);
     const p = next.players[seat];
@@ -473,14 +496,16 @@ export const texas: GameDefinition<TxState, TxAction, TxView, TxOptions> = {
     if (mode === 'away') p.sittingOut = true;
     else p.out = true;
     next.ready[seat] = true;
-    if (next.phase === 'betting') {
+    if (next.phase === 'betting' || next.phase === 'runout') {
       if (!p.allIn) {
         p.folded = true;
         p.acted = true;
         p.lastAction = { tag: 'fold' };
       }
-      if (next.turn === seat) next.turn = nextSeat(next, seat, canAct);
-      settle(next);
+      if (next.phase === 'betting') {
+        if (next.turn === seat) next.turn = nextSeat(next, seat, canAct);
+        settle(next);
+      }
     }
     if (next.phase === 'handOver') {
       next.ready[seat] = true;
@@ -507,7 +532,17 @@ export const texas: GameDefinition<TxState, TxAction, TxView, TxOptions> = {
   },
 
   validate(state, seat, action) {
+    if (seat === SYSTEM_SEAT) {
+      return action.type === 'advance' && (state.phase === 'runout' || state.phase === 'handOver')
+        ? null
+        : '无效系统操作';
+    }
     const player = state.players[seat];
+    if (action.type === 'advance') return '无效操作';
+    if (action.type === 'rebuy')
+      return player && (state.phase === 'handOver' || state.phase === 'gameOver') && !player.isBot && !player.sittingOut && (player.out || player.stack < state.bb)
+        ? null
+        : '当前不能补码';
     if (!player || player.out || player.sittingOut) return '当前座位不参与操作';
     if (action.type === 'ready') return state.phase === 'handOver' ? null : '当前不能开始下一手';
     if (state.phase !== 'betting') return '当前不能操作';
@@ -542,9 +577,44 @@ export const texas: GameDefinition<TxState, TxAction, TxView, TxOptions> = {
 
   apply(prev, seat, action) {
     const state = clone(prev);
+    if (seat === SYSTEM_SEAT && action.type === 'advance') {
+      if (state.phase === 'runout') {
+        if (state.runoutStage === 'flop') {
+          state.board.push(state.deck.pop()!, state.deck.pop()!, state.deck.pop()!);
+          state.runoutStage = 'turn';
+        } else if (state.runoutStage === 'turn') {
+          state.board.push(state.deck.pop()!);
+          state.runoutStage = 'river';
+        } else if (state.runoutStage === 'river') {
+          state.board.push(state.deck.pop()!);
+          state.runoutStage = 'showdown';
+        } else {
+          state.street = 'showdown';
+          state.phase = 'betting';
+          award(state, true);
+        }
+      } else if (state.phase === 'handOver' && state.players.filter((p) => !p.out && !p.sittingOut).length >= 2) {
+        state.ready = state.players.map((p) => p.out || p.sittingOut);
+        startHand(state);
+      }
+      return state;
+    }
     if (action.type === 'ready') {
       state.ready[seat] = true;
-      if (state.ready.every(Boolean)) startHand(state);
+      if (state.players.every((p, s) => p.out || p.sittingOut || state.ready[s])) startHand(state);
+      return state;
+    }
+    if (action.type === 'rebuy') {
+      const p = state.players[seat];
+      p.stack = state.options.startingStack;
+      p.out = false;
+      p.sittingOut = false;
+      p.folded = false;
+      p.allIn = false;
+      state.ready[seat] = false;
+      state.eliminated = state.eliminated.filter((eliminatedSeat) => eliminatedSeat !== seat);
+      if (state.phase === 'gameOver' && state.players.filter((player) => !player.out && !player.sittingOut).length >= 2)
+        state.phase = 'handOver';
       return state;
     }
     const p = state.players[seat];
@@ -638,7 +708,8 @@ export const texas: GameDefinition<TxState, TxAction, TxView, TxOptions> = {
         out: p.out,
         inHand: inHand(p),
         lastAction: p.lastAction,
-        hole: s === seat || (over && shownSeats.has(s)) ? p.hole : null,
+        hole: s === seat || (state.phase === 'runout' && inHand(p)) || (over && shownSeats.has(s)) ? p.hole : null,
+        canRebuy: (state.phase === 'handOver' || state.phase === 'gameOver') && !p.isBot && !p.sittingOut && (p.out || p.stack < state.bb),
       })),
       dealer: state.dealer,
       sbSeat: state.sbSeat,
@@ -662,6 +733,12 @@ export const texas: GameDefinition<TxState, TxAction, TxView, TxOptions> = {
 
   isOver(state) {
     return state.phase === 'gameOver';
+  },
+
+  canActAfterOver(state, seat, action) {
+    const player = state.players[seat];
+    return action.type === 'rebuy' && !!player && !player.isBot && !player.sittingOut &&
+      (player.out || player.stack < state.bb);
   },
 
   bot: txBot,

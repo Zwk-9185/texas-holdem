@@ -144,6 +144,11 @@ class Room {
 
   ledgerSeatId(seat: number): string { return this.ledgerSeatIds[seat]; }
   ledgerEntry(id: string): LeaderboardEntry | undefined { return this.ledger.get(id); }
+  recordRebuy(seat: number, amount: number): void {
+    const id = this.ledgerSeatId(seat);
+    this.buyins.set(id, (this.buyins.get(id) ?? 0) + amount);
+    this.syncLedger();
+  }
 
   postChat(msg: Omit<ChatMessage, 'id' | 'at'>): void {
     const message: ChatMessage = { ...msg, id: ++this.chatSeq, at: Date.now() };
@@ -250,6 +255,9 @@ class Room {
       this.syncLedger();
       if (this.table?.isOver() && this.status === 'playing') {
         this.status = 'finished';
+        this.broadcastRoom();
+      } else if (this.table && !this.table.isOver() && this.status === 'finished') {
+        this.status = 'playing';
         this.broadcastRoom();
       }
       this.broadcastRoom();
@@ -594,10 +602,16 @@ export class Hub {
       }
       case 'act': {
         if (seat === null || !room.table) return this.error(c, '你没有参与这局');
+        const action = msg.action as { type?: unknown };
+        const beforeStack = (room.table.state as { players?: { stack: number }[] }).players?.[seat]?.stack ?? 0;
         const err = room.table.act(seat, msg.action);
         if (err) {
           this.error(c, err);
           room.sendGame(c.id, true);
+        } else if (room.def.meta.id === 'texas' && action?.type === 'rebuy') {
+          const startingStack = Number(room.options.startingStack) || 0;
+          room.recordRebuy(seat, Math.max(0, startingStack - beforeStack));
+          room.broadcastRoom();
         }
         return;
       }

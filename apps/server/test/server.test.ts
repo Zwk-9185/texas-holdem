@@ -380,6 +380,42 @@ describe('联机服务器', () => {
       [...settled.room.leaderboard].map((x) => x.net).sort((x, y) => y - x),
     );
 
+    // 用手牌间的内部状态构造 gameOver 输光局面，补码本身经 WebSocket act 执行。
+    const internalRoom = server.hub.rooms.get(room.code)!;
+    internalRoom.table!.stop();
+    const texasState = internalRoom.table!.state as { phase: string; players: { stack: number; out: boolean }[]; eliminated: number[]; ready: boolean[] };
+    const seat = ga.seat!;
+    const beforeStack = texasState.players[seat].stack;
+    const beforeRebuyNet = settled.room.leaderboard.find((x) => x.name === '离开者')?.net ?? 0;
+    const beforeEntry = settled.room.leaderboard.find((x) => x.name === '离开者')!;
+    const beforeBuyIn = beforeEntry.chips - beforeEntry.net;
+    texasState.phase = 'gameOver';
+    texasState.players[seat].stack = 10;
+    texasState.players[seat].out = true;
+    texasState.eliminated.push(seat);
+    texasState.ready = [false, false];
+    internalRoom.status = 'finished';
+    const versionBeforeRebuy = ga.version;
+    a.send({ t: 'act', action: { type: 'rebuy' } });
+    const rebought = await a.wait('game', (m) => m.version > versionBeforeRebuy && (m.view as { phase: string; players: { stack: number }[] }).phase === 'handOver');
+    expect((rebought.view as { players: { stack: number }[] }).players[seat].stack).toBe(2000);
+    const rebuyRoom = await a.wait('room', (m) => m.room.status === 'playing' && (() => {
+      const entry = m.room.leaderboard.find((x) => x.name === '离开者');
+      return !!entry && entry.chips - entry.net === beforeBuyIn + 1990;
+    })());
+    const afterRebuy = rebuyRoom.room.leaderboard.find((x) => x.name === '离开者')!;
+    expect(afterRebuy.chips - afterRebuy.net).toBe(beforeBuyIn + 1990);
+    expect(afterRebuy.net).toBe(beforeRebuyNet - beforeStack + 10);
+    expect((internalRoom.table!.state as { eliminated: number[] }).eliminated).not.toContain(seat);
+
+    const version = rebought.version;
+    // 推进本手：两名真人都准备后，补码玩家回到下一手。
+    a.send({ t: 'act', action: { type: 'ready' } });
+    b.send({ t: 'act', action: { type: 'ready' } });
+    const nextHand = await a.wait('game', (m) => m.version > version && (m.view as { phase: string; handNo: number }).phase === 'betting');
+    expect((nextHand.view as { handNo: number }).handNo).toBeGreaterThan(1);
+    expect((nextHand.view as { players: { out: boolean }[] }).players[seat].out).toBe(false);
+
     a.send({ t: 'leave', mode: 'away' });
     const away = await b.wait('room', (m) => m.room.seats[0].away === true);
     expect(away.room.leaderboard.find((x) => x.name === '离开者')?.status).toBe('away');

@@ -148,8 +148,11 @@ export class Table<G extends AnyGame = AnyGame> {
   /** 执行一个动作，成功返回 null，失败返回错误提示。 */
   act(seat: Seat, action: unknown): string | null {
     if (this.disposed) return '牌桌已关闭';
-    if (this.def.isOver(this.state)) return '本场已结束';
-    if (seat !== SYSTEM_SEAT && !this.def.activeSeats(this.state).includes(seat)) {
+    const afterOver = this.def.isOver(this.state) && !!action && typeof action === 'object' &&
+      typeof (action as { type?: unknown }).type === 'string' &&
+      !!this.def.canActAfterOver?.(this.state, seat, action as Parameters<G['apply']>[2]);
+    if (this.def.isOver(this.state) && !afterOver) return '本场已结束';
+    if (!afterOver && seat !== SYSTEM_SEAT && !this.def.activeSeats(this.state).includes(seat)) {
       return '还没轮到你';
     }
     // 所有玩法的动作都是带字符串 type 的普通对象：其余直接拒绝（联机时来自不可信客户端）

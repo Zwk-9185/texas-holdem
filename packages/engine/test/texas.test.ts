@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Card, Suit } from '../src';
-import { simulate, texas, tx } from '../src';
+import { simulate, texas, tx, SYSTEM_SEAT } from '../src';
 
 const { scoreHand, handName, bestFive } = tx;
 
@@ -47,6 +47,17 @@ describe('德州牌力评估', () => {
 describe('德州下注流程', () => {
   const players = (n: number) =>
     Array.from({ length: n }, (_, i) => ({ name: `P${i}`, isBot: true }));
+  const advanceSystem = (state: ReturnType<typeof texas.setup>) => {
+    const auto = texas.autoAdvance!(state);
+    if (!auto) throw new Error('没有可推进的系统动作');
+    return texas.apply(state, SYSTEM_SEAT, auto.action);
+  };
+  const finishRunout = (state: ReturnType<typeof texas.setup>) => {
+    let next = state;
+    let guard = 0;
+    while (next.phase === 'runout' && guard++ < 8) next = advanceSystem(next);
+    return next;
+  };
 
   it('盲注与行动顺序（3 人）', () => {
     const s = texas.setup({ players: players(3), options: texas.defaultOptions, seed: 11 });
@@ -85,6 +96,7 @@ describe('德州下注流程', () => {
     const before = s.players.reduce((a: number, p: any) => a + p.stack + p.bet, 0);
     let guard = 0;
     while (s.phase === 'betting' && guard++ < 20) s = texas.apply(s, s.turn, { type: 'allin' });
+    s = finishRunout(s);
     expect(s.phase === 'handOver' || s.phase === 'gameOver').toBe(true);
     const after = s.players.reduce((a: number, p: any) => a + p.stack, 0);
     expect(after).toBe(before);
@@ -133,11 +145,36 @@ describe('德州下注流程', () => {
       const actor = s.players[s.turn];
       s = texas.apply(s, s.turn, { type: actor.bet < s.currentBet ? 'call' : 'check' });
     }
+    s = finishRunout(s);
     expect(s.players[leaver].out).toBe(true);
     expect(s.players[leaver].folded).toBe(false);
     expect(s.phase).toBe('gameOver');
     expect(s.result?.shown.some((hand) => hand.seat === leaver)).toBe(true);
     expect(s.players.reduce((sum, player) => sum + player.stack, 0)).toBe(6000);
+  });
+
+  it('跑马中非全下离桌者弃牌，已投入筹码仍留在底池', () => {
+    let s = texas.setup({ players: players(3), options: texas.defaultOptions, seed: 33 });
+    const chipsBefore = s.players.reduce((sum, player) => sum + player.stack + player.total, 0);
+    const leaver = s.turn;
+    const p = s.players[leaver];
+    p.total += p.stack;
+    p.bet += p.stack;
+    p.stack = 0;
+    p.allIn = false;
+    s.players.forEach((player, seat) => { if (seat !== leaver) player.allIn = true; });
+    s.phase = 'runout';
+    s.street = 'runout';
+    s.runoutStage = 'flop';
+    const invested = p.total;
+    const potBefore = s.pot;
+    s = texas.leaveSeat!(s, leaver);
+    expect(s.players[leaver].folded).toBe(true);
+    expect(s.players[leaver].total).toBe(invested);
+    expect(s.pot).toBe(potBefore);
+    s = finishRunout(s);
+    expect(s.result?.shown.some((hand) => hand.seat === leaver)).toBe(false);
+    expect(s.players.reduce((sum, player) => sum + player.stack, 0)).toBe(chipsBefore);
   });
 
   it('回来时不改变其他人的准备状态，等全员准备才推进', () => {
@@ -193,6 +230,69 @@ describe('德州下注流程', () => {
     const resumed = texas.returnSeat!(s, 1);
     expect(resumed.handNo).toBe(1);
     expect(resumed.players[1].hole).toHaveLength(2);
+  });
+
+  it('全下后公开底牌并逐街跑马，最终结算守恒', () => {
+    let s = texas.setup({ players: players(3), options: { startingStack: 1000, bigBlind: 20, blindUp: 0 }, seed: 61 });
+    s.players.forEach((p) => { p.stack = 100; });
+    const chipsBefore = s.players.reduce((sum, p) => sum + p.stack + p.bet, 0);
+    let guard = 0;
+    while (s.phase === 'betting' && guard++ < 10) s = texas.apply(s, s.turn, { type: 'allin' });
+    expect(s.phase).toBe('runout');
+    expect(texas.view(s, 0).players.filter((p) => p.inHand).every((p) => p.hole?.length === 2)).toBe(true);
+    expect(s.board).toHaveLength(0);
+    s = advanceSystem(s);
+    expect(s.phase).toBe('runout');
+    expect(s.board).toHaveLength(3);
+    s = advanceSystem(s);
+    expect(s.board).toHaveLength(4);
+    s = advanceSystem(s);
+    expect(s.board).toHaveLength(5);
+    s = advanceSystem(s);
+    expect(s.phase === 'handOver' || s.phase === 'gameOver').toBe(true);
+    expect(s.players.reduce((sum, p) => sum + p.stack, 0)).toBe(chipsBefore);
+  });
+
+  it('手牌结束后系统自动下一手，少于两名可参与者不推进', () => {
+    let s = texas.setup({ players: players(3), options: texas.defaultOptions, seed: 62 });
+    while (s.phase === 'betting') s = texas.apply(s, s.turn, { type: s.players[s.turn].bet < s.currentBet ? 'call' : 'check' });
+    expect(s.phase).toBe('handOver');
+    expect(texas.autoAdvance!(s)?.delayMs).toBe(6000);
+    s = advanceSystem(s);
+    expect(s.handNo).toBe(2);
+    s.players.forEach((p, seat) => { if (seat > 0) p.out = true; });
+    s.phase = 'handOver';
+    expect(texas.autoAdvance!(s)).toBeNull();
+  });
+
+  it('真人在手牌间补码并恢复参与，进行中的手牌禁止补码', () => {
+    let s = texas.setup({ players: [{ name: '真人', isBot: false }, { name: '电脑', isBot: true }], options: texas.defaultOptions, seed: 63 });
+    expect(texas.validate(s, 0, { type: 'rebuy' })).not.toBeNull();
+    s.phase = 'handOver';
+    s.players[0].stack = 0;
+    s.players[0].out = true;
+    expect(texas.validate(s, 0, { type: 'rebuy' })).toBeNull();
+    s = texas.apply(s, 0, { type: 'rebuy' });
+    expect(s.players[0].stack).toBe(s.options.startingStack);
+    expect(s.players[0].out).toBe(false);
+    expect(s.players[0].sittingOut).toBe(false);
+  });
+
+  it('gameOver 时真人可补码，恢复 handOver 且从淘汰名次移除', () => {
+    let s = texas.setup({ players: [{ name: '真人', isBot: false }, { name: '电脑', isBot: true }], options: texas.defaultOptions, seed: 64 });
+    s.phase = 'gameOver';
+    s.players[0].stack = 0;
+    s.players[0].out = true;
+    s.players[1].stack = 4000;
+    s.eliminated.push(0);
+    expect(texas.validate(s, 0, { type: 'rebuy' })).toBeNull();
+    expect(texas.view(s, 0).players[0].canRebuy).toBe(true);
+    s = texas.apply(s, 0, { type: 'rebuy' });
+    expect(s.phase).toBe('handOver');
+    expect(s.players[0].stack).toBe(s.options.startingStack);
+    expect(s.players[0].out).toBe(false);
+    expect(s.eliminated).not.toContain(0);
+    expect(texas.isOver(s)).toBe(false);
   });
 
   it('10 人开局并推进到一手结束', () => {

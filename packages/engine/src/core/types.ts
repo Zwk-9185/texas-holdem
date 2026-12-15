@@ -82,6 +82,8 @@ export interface GameDefinition<S = any, A = any, V = any, O = any> {
   returnSeat?(state: S, seat: Seat): S;
   view(state: S, seat: Seat | null): V;
   isOver(state: S): boolean;
+  /** 允许特定的收尾动作在 isOver 后执行（例如现金局补码）。 */
+  canActAfterOver?(state: S, seat: Seat, action: A): boolean;
   bot(view: V, seat: Seat, rng: Rng): A;
   /** 可选：需要系统定时推进时返回动作与延迟。 */
   autoAdvance?(state: S): { delayMs: number; action: A } | null;

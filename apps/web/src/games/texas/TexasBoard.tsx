@@ -18,6 +18,7 @@ const STREET: Record<tx.TxStreet, string> = {
   flop: '翻牌',
   turn: '转牌',
   river: '河牌',
+  runout: '全下跑马',
   showdown: '摊牌',
 };
 
@@ -61,6 +62,20 @@ export default function TexasBoard({ ctl }: { ctl: Ctl }) {
   const result = v.phase !== 'betting' ? v.result : null;
   const winners = new Set(result?.pots.flatMap((p) => p.winners) ?? []);
   const shown = new Map(result?.shown.map((h) => [h.seat, h]) ?? []);
+  const runoutHoles = new Map(v.phase === 'runout' ? v.players.flatMap((p, s) => p.hole ? [[s, p.hole] as const] : []) : []);
+  const position = new Map<number, string>();
+  const inSeats = v.players.map((p, s) => s).filter((s) => !v.players[s].out && !ctl.players[s]?.away);
+  const orderedFromButton = [...inSeats].sort((a, b) => ((a - v.dealer + n) % n) - ((b - v.dealer + n) % n));
+  const labelsByCount: Record<number, string[]> = { 2: ['BTN/SB', 'BB'], 3: ['BTN', 'SB', 'BB'], 4: ['BTN', 'SB', 'BB', 'CO'], 5: ['BTN', 'SB', 'BB', 'UTG', 'CO'], 6: ['BTN', 'SB', 'BB', 'UTG', 'HJ', 'CO'], 7: ['BTN', 'SB', 'BB', 'UTG', 'MP', 'HJ', 'CO'], 8: ['BTN', 'SB', 'BB', 'UTG', 'UTG+1', 'MP', 'HJ', 'CO'], 9: ['BTN', 'SB', 'BB', 'UTG', 'UTG+1', 'UTG+2', 'MP', 'HJ', 'CO'], 10: ['BTN', 'SB', 'BB', 'UTG', 'UTG+1', 'UTG+2', 'MP', 'MP+1', 'HJ', 'CO'] };
+  const labels = labelsByCount[inSeats.length] ?? [];
+  orderedFromButton.forEach((s, i) => position.set(s, labels[i] ?? 'MP'));
+  const [countdown, setCountdown] = useState(6);
+  useEffect(() => {
+    if (v.phase !== 'handOver') { setCountdown(6); return; }
+    const until = Date.now() + 6000;
+    const timer = window.setInterval(() => setCountdown(Math.max(0, Math.ceil((until - Date.now()) / 1000))), 250);
+    return () => window.clearInterval(timer);
+  }, [v.phase, v.handNo]);
   const highlight = useMemo(() => {
     const ids = new Set<number>();
     if (!result?.showdown) return ids;
@@ -136,7 +151,7 @@ export default function TexasBoard({ ctl }: { ctl: Ctl }) {
           <div className="tx__center">
             <div className="tx__pot">
               <span>
-                {v.phase === 'betting' ? STREET[v.street] : result?.showdown ? '摊牌' : '本手结束'}
+        {v.phase === 'runout' ? `全下跑马 · ${v.board.length < 3 ? '翻牌' : v.board.length === 3 ? '转牌' : '河牌'}` : v.phase === 'betting' ? STREET[v.street] : result?.showdown ? '摊牌' : '本手结束'}
               </span>
               <Chips
                 amount={
@@ -194,7 +209,7 @@ export default function TexasBoard({ ctl }: { ctl: Ctl }) {
           return (
             <div key={s}>
               <div
-                className={`tx__seat ${p.out ? 'is-out' : ''} ${below ? 'is-upper' : 'is-lower'} ${x <= 50 ? 'on-left' : 'on-right'}`}
+                className={`tx__seat ${p.out ? 'is-out' : ''} ${winners.has(s) ? 'is-winner' : ''} ${below ? 'is-upper' : 'is-lower'} ${x <= 50 ? 'on-left' : 'on-right'}`}
                 style={{ left: `${x}%`, top: `${y}%` }}
               >
                 <Seat
@@ -205,7 +220,7 @@ export default function TexasBoard({ ctl }: { ctl: Ctl }) {
                   size={50}
                   layout="row"
                   figureOverflow
-                  tag={ctl.players[s].away ? '暂离' : winners.has(s) && result ? '赢' : undefined}
+          tag={ctl.players[s].away ? '暂离' : winners.has(s) && result ? '赢' : position.get(s)}
                   sub={ctl.players[s].away ? '暂离' : p.out ? '出局' : <span className="num">{formatChips(p.stack)}</span>}
                   bubble={
                     p.lastAction &&
@@ -217,8 +232,7 @@ export default function TexasBoard({ ctl }: { ctl: Ctl }) {
                   }
                   bubbleSide={side}
                 >
-                  {s === v.dealer && <span className="tx__dealer">D</span>}
-                  {p.inHand && !h && (
+                {p.inHand && !h && !runoutHoles.has(s) && (
                     <div className="tx__backs" aria-label="手牌">
                       <PlayingCard faceDown w="var(--tx-back-w)" />
                       <PlayingCard faceDown w="var(--tx-back-w)" />
@@ -240,6 +254,7 @@ export default function TexasBoard({ ctl }: { ctl: Ctl }) {
                     <span className="tx__handname">{h.name}</span>
                   </div>
                 )}
+                {runoutHoles.has(s) && !h && <div className="tx__shown tx__dealt-hole"><div className="tx__hole">{runoutHoles.get(s)!.map((card) => <PlayingCard key={`${v.handNo}-${card.id}`} card={card} w="var(--tx-hole-w)" />)}</div></div>}
               </div>
               {p.bet > 0 && v.phase === 'betting' && (
                 <div
@@ -277,10 +292,9 @@ export default function TexasBoard({ ctl }: { ctl: Ctl }) {
               dim={mine.folded && !mine.out}
               size={52}
               layout="row"
-              tag={winners.has(me) && result ? '赢' : undefined}
+              tag={winners.has(me) && result ? '赢' : position.get(me)}
               sub={mine.out ? '已出局' : <span className="num">{formatChips(mine.stack)}</span>}
             >
-              {me === v.dealer && <span className="tx__dealer">D</span>}
             </Seat>
             <div className="tx__myhole">
               {mine.hole?.map((c) => (
@@ -373,14 +387,17 @@ export default function TexasBoard({ ctl }: { ctl: Ctl }) {
                 </div>
               </div>
             )}
-            {v.phase === 'handOver' && !mine.out && (
+            {v.phase === 'handOver' && mine.canRebuy && (
+              <div className="action-bar"><Button variant="felt" onClick={() => act({ type: 'rebuy' })}>补码到 {formatChips(v.options.startingStack)}</Button></div>
+            )}
+            {v.phase === 'handOver' && !mine.out && !ctl.players[me]?.away && (
               <div className="action-bar">
                 <Button
                   variant="felt-primary"
                   disabled={v.ready[me]}
                   onClick={() => ctl.act({ type: 'ready' })}
                 >
-                  {v.ready[me] ? '等待其他玩家…' : '下一手'}
+                  {v.ready[me] ? `已准备 · ${countdown} 秒后自动开始` : `准备下一手 · ${countdown} 秒后自动开始`}
                 </Button>
               </div>
             )}
@@ -409,6 +426,11 @@ export default function TexasBoard({ ctl }: { ctl: Ctl }) {
           dismissible={false}
           footer={
             <>
+              {mine.canRebuy && (
+                <Button variant="felt-primary" onClick={() => act({ type: 'rebuy' })}>
+                  补码到 {formatChips(v.options.startingStack)}
+                </Button>
+              )}
               <Button onClick={() => ctl.leave()}>返回大厅</Button>
               {ctl.canRestart && (
                 <Button variant="primary" onClick={() => ctl.restart()}>

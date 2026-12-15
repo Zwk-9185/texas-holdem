@@ -10,6 +10,7 @@ const STREET_NAME = {
   flop: '翻牌',
   turn: '转牌',
   river: '河牌',
+  runout: '全下跑马',
   showdown: '摊牌',
 } as const;
 
